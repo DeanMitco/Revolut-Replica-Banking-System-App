@@ -52,6 +52,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{C25D99ED-2
 		Monolith-to-Microservice.md = Monolith-to-Microservice.md
 		docs\Preparation.md = docs\Preparation.md
 		docs\PreparationChatGpt.md = docs\PreparationChatGpt.md
+		Steps-Taken.md = Steps-Taken.md
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Architecture-Design", "Architecture-Design", "{32C71678-18F2-451E-AB46-EA817CCD577E}"
@@ -86,6 +87,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "solutions", "solutions", "{
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{D74259EB-2740-45FB-A937-47DF29AF64EC}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "KYC-Service+YARP-API", "KYC-Service+YARP-API", "{1154BA59-6022-4FC0-8EFD-9436A3573B4C}"
+	ProjectSection(SolutionItems) = preProject
+		KYC-Basics.md = KYC-Basics.md
+		KYC-Service.md = KYC-Service.md
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -203,6 +210,7 @@ Global
 		{00B920E4-100F-D869-D8B1-04B3A2ED45DA} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{EE674EAA-BBF6-4A75-9182-2B6F5F54E04F} = {00B920E4-100F-D869-D8B1-04B3A2ED45DA}
 		{0459F4F9-FF85-4200-B222-0DA36FA67CD1} = {5B3A5C57-339F-48B8-B033-24533767DECD}
+		{1154BA59-6022-4FC0-8EFD-9436A3573B4C} = {C25D99ED-2A05-43D5-8965-E4AA61BE97A2}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B080E9C8-DADA-451E-BFB0-AEB0629BE1F1}
