@@ -90,8 +90,14 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{D74259EB
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "KYC-Service+YARP-API", "KYC-Service+YARP-API", "{1154BA59-6022-4FC0-8EFD-9436A3573B4C}"
 	ProjectSection(SolutionItems) = preProject
-		KYC-Basics.md = KYC-Basics.md
 		KYC-Service.md = KYC-Service.md
+		YARP-Basics.md = YARP-Basics.md
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Glossar-Folder", "Glossar-Folder", "{05D14435-EE76-4DD3-961A-23B40F9CF745}"
+	ProjectSection(SolutionItems) = preProject
+		CDD-Basics.md = CDD-Basics.md
+		KYC-Basics.md = KYC-Basics.md
 	EndProjectSection
 EndProject
 Global
@@ -211,6 +217,7 @@ Global
 		{EE674EAA-BBF6-4A75-9182-2B6F5F54E04F} = {00B920E4-100F-D869-D8B1-04B3A2ED45DA}
 		{0459F4F9-FF85-4200-B222-0DA36FA67CD1} = {5B3A5C57-339F-48B8-B033-24533767DECD}
 		{1154BA59-6022-4FC0-8EFD-9436A3573B4C} = {C25D99ED-2A05-43D5-8965-E4AA61BE97A2}
+		{05D14435-EE76-4DD3-961A-23B40F9CF745} = {C25D99ED-2A05-43D5-8965-E4AA61BE97A2}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B080E9C8-DADA-451E-BFB0-AEB0629BE1F1}
