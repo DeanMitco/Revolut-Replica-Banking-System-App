@@ -10,10 +10,14 @@ builder.Services.AddDbContext<IdentityAppDbContext>(options => options.UseSqlSer
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<IdentityAppDbContext>()
     .AddDefaultTokenProviders();
+builder.Services.AddControllers();
 
 var app = builder.Build();
 
 // Liveness only; database and broker readiness are added with their integrations.
 app.MapHealthChecks("/health/public");
+app.MapControllers();
 
 app.Run();
+
+public partial class Program { }
