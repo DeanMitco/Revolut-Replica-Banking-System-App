@@ -69,4 +69,45 @@ public class LoginTests
 
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
     }
+
+    [Fact]
+    public async Task LockedOutAndUnknownUsersHaveSameResponse()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, ValidPassword);
+        var lockout = await test.Users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(10));
+        Assert.True(lockout.Succeeded);
+        Assert.True(await test.Users.IsLockedOutAsync(user));
+
+        using var locked = await test.Client.PostAsJsonAsync(LoginPath,
+            new LoginRequest { Email = email, Password = ValidPassword });
+        using var unknown = await test.Client.PostAsJsonAsync(LoginPath,
+            new LoginRequest { Email = test.NewEmail(), Password = ValidPassword });
+
+        Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
+        Assert.Equal(unknown.StatusCode, locked.StatusCode);
+        Assert.Equal(await unknown.Content.ReadAsStringAsync(), await locked.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task RepeatedWrongPasswordsLockOutUser()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, ValidPassword);
+
+        var maxAttempts = test.Users.Options.Lockout.MaxFailedAccessAttempts;
+        Assert.True(maxAttempts > 0);
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            using var failed = await test.Client.PostAsJsonAsync(LoginPath,
+                new LoginRequest { Email = email, Password = "WrongPassword123!" });
+            Assert.Equal(HttpStatusCode.BadRequest, failed.StatusCode);
+        }
+
+        using var correctPassword = await test.Client.PostAsJsonAsync(LoginPath,
+            new LoginRequest { Email = email, Password = ValidPassword });
+        Assert.Equal(HttpStatusCode.BadRequest, correctPassword.StatusCode);
+    }
 }

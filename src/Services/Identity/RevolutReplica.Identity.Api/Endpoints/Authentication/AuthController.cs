@@ -1,7 +1,7 @@
-using System.Net;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using RevolutReplica.Identity.Api.Domain;
+using SignInResult = Microsoft.AspNetCore.Identity.SignInResult;
 
 // For more information on enabling Web API for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
 
@@ -12,9 +12,11 @@ namespace RevolutReplica.Identity.Api.Endpoints.Authentication
     public class AuthController : ControllerBase
     {
         private readonly UserManager<ApplicationUser> _userManager;
-        public AuthController(UserManager<ApplicationUser> userManager)
+        private readonly SignInManager<ApplicationUser> _signInManager;
+        public AuthController(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager)
         {
             _userManager = userManager;
+            _signInManager = signInManager;
         }
 
 
@@ -59,7 +61,9 @@ namespace RevolutReplica.Identity.Api.Endpoints.Authentication
                 return BadRequest("Invalid email or password.");
             }
 
-            if (!await _userManager.CheckPasswordAsync(user, request.Password))
+            SignInResult result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+
+            if (!result.Succeeded)
             {
                 return BadRequest("Invalid email or password.");
             }
@@ -69,5 +73,8 @@ namespace RevolutReplica.Identity.Api.Endpoints.Authentication
                 Message = "Login successful."
             });
         }
+
+
+
     }
 }

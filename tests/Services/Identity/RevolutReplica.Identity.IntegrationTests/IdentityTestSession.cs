@@ -51,12 +51,16 @@ internal sealed class IdentityTestSession : IAsyncDisposable
     {
         try
         {
+            // Login attempts update the user in another scope. Reload it here so
+            // Identity sees the current concurrency stamp before deletion.
+            using var cleanupScope = factory.Services.CreateScope();
+            var cleanupUsers = cleanupScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             foreach (var email in testEmails)
             {
-                var user = await Users.FindByEmailAsync(email);
+                var user = await cleanupUsers.FindByEmailAsync(email);
                 if (user is not null)
                 {
-                    var result = await Users.DeleteAsync(user);
+                    var result = await cleanupUsers.DeleteAsync(user);
                     Assert.True(result.Succeeded, "Unable to remove the test user.");
                 }
             }
