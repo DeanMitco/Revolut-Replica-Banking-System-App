@@ -100,7 +100,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Glossar-Folder", "Glossar-F
 		KYC-Basics.md = KYC-Basics.md
 	EndProjectSection
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevolutReplica.Identity.IntegrationTests", "RevolutReplica.Identity.IntegrationTests\RevolutReplica.Identity.IntegrationTests.csproj", "{F017EE9B-FD93-439A-B716-550D94E7D2C3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevolutReplica.Identity.IntegrationTests", "tests\Services\Identity\RevolutReplica.Identity.IntegrationTests\RevolutReplica.Identity.IntegrationTests.csproj", "{F017EE9B-FD93-439A-B716-550D94E7D2C3}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -232,7 +232,7 @@ Global
 		{0459F4F9-FF85-4200-B222-0DA36FA67CD1} = {5B3A5C57-339F-48B8-B033-24533767DECD}
 		{1154BA59-6022-4FC0-8EFD-9436A3573B4C} = {C25D99ED-2A05-43D5-8965-E4AA61BE97A2}
 		{05D14435-EE76-4DD3-961A-23B40F9CF745} = {C25D99ED-2A05-43D5-8965-E4AA61BE97A2}
-		{F017EE9B-FD93-439A-B716-550D94E7D2C3} = {1BFC9479-12BF-35C3-06B8-42D89D95092B}
+		{F017EE9B-FD93-439A-B716-550D94E7D2C3} = {D74259EB-2740-45FB-A937-47DF29AF64EC}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B080E9C8-DADA-451E-BFB0-AEB0629BE1F1}

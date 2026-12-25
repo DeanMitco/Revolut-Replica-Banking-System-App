@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\src\Services\Identity\RevolutReplica.Identity.Api\RevolutReplica.Identity.Api.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Services\Identity\RevolutReplica.Identity.Api\RevolutReplica.Identity.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,7 +1,8 @@
 # Tests
 
-Dieser Bereich ist für kommende Testprojekte vorbereitet. Aktuell gibt es noch
-keine automatisierten Fachtests; ein erfolgreicher Build ersetzt sie nicht.
+Dieser Bereich enthält die Integrationstests des Identity-Service. Sie prüfen
+die Registrierung gegen eine eigene lokale SQL-Server-LocalDB-Testdatenbank.
+Ein erfolgreicher Build ersetzt die Testausführung nicht.
 
 Neue Tests nach dem verantwortlichen Service ordnen:
 
@@ -20,8 +21,22 @@ tests/
     RevolutReplica.ArchitectureTests/
 ```
 
-Die gezeigten Projekte werden mit der jeweiligen Funktion angelegt. Dann der
-Hauptsolution unter `tests` hinzufügen; der Namespace folgt dem Projektnamen.
+Das Identity-Integrationstestprojekt ist bereits vorhanden. Die übrigen
+gezeigten Projekte werden mit der jeweiligen Funktion angelegt. Neue Projekte
+der Hauptsolution unter `tests` hinzufügen; der Namespace folgt dem Projektnamen.
+
+## Identity-Integrationstests ausführen
+
+Visual Studio: `RevolutReplica.sln` öffnen und die Tests im Test-Explorer starten.
+Das Testprojekt ist auch im Filter `solutions/Backend.slnf` enthalten. Es nutzt
+Windows LocalDB mit der Datenbank `RevolutReplica.Identity.Tests`. Die Datenbank
+muss existieren und die Identity-Migration muss angewendet sein. Das Projekt prüft
+vor Anfragen mit Datenbankzugriff, dass die konfigurierte Datenbank die erwartete
+Testdatenbank ist. Es verwendet synthetische Testbenutzer und entfernt die vom
+Erfolgstest erstellten Benutzer nach Möglichkeit wieder.
+
+Die bisherige LocalDB-Konfiguration ist Windows-spezifisch. Für CI auf Linux
+muss später ein isolierter SQL-Server-Testdienst konfiguriert werden.
 
 - Unit-Tests prüfen fachliche Regeln und Anwendungsfälle ohne Netzwerk oder Datenbank.
 - Integrationstests prüfen APIs, Persistenz und Messaging mit den tatsächlichen

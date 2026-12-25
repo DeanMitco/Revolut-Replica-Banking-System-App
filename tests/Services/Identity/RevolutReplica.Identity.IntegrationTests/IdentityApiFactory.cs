@@ -10,7 +10,7 @@ namespace RevolutReplica.Identity.IntegrationTests
         {
             builder.ConfigureAppConfiguration(configuration =>
             {
-               Dictionary<string, string> testSettings = new Dictionary<string, string>
+               Dictionary<string, string?> testSettings = new Dictionary<string, string?>
                 {
                     { "ConnectionStrings:identity_vault", "Server=(localdb)\\MSSQLLocalDB;Database=RevolutReplica.Identity.Tests;Integrated Security=True;TrustServerCertificate=True" }
                 };
