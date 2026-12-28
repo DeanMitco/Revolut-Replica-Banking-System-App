@@ -1,13 +1,17 @@
 # Tests
 
-Dieser Bereich enthält die Integrationstests des Identity-Service. Sie prüfen
-die Registrierung gegen eine eigene lokale SQL-Server-LocalDB-Testdatenbank.
+Dieser Bereich enthält Integrationstests für den Identity-Service und das Gateway.
+Die Identity-Tests prüfen die Registrierung gegen eine eigene lokale
+SQL-Server-LocalDB-Testdatenbank. Die Gateway-Tests verwenden einen lokalen
+Testserver als Identity-Ziel und prüfen die Weiterleitung.
 Ein erfolgreicher Build ersetzt die Testausführung nicht.
 
 Neue Tests nach dem verantwortlichen Service ordnen:
 
 ```text
 tests/
+  Gateway/
+    RevolutReplica.Gateway.IntegrationTests/
   Clients/
     RevolutReplica.Client.UnitTests/
   Services/

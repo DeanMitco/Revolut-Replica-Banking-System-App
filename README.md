@@ -73,9 +73,12 @@ entstehen sie spätestens beim Hinzufügen der ersten Klasse.
 
 ## Build
 
-Voraussetzung: .NET SDK **10.0.403** oder ein neuerer Patch derselben
-10.0.4xx-SDK-Reihe. Für den Client zusätzlich die passenden MAUI-Workloads und
-Plattform-SDKs installieren. Visual Studio muss das verwendete .NET SDK unterstützen.
+Voraussetzung für die gesamte Solution und den Backend-Filter ist ein
+**.NET-11-SDK** oder ein damit kompatibles neueres SDK: Der Identity-Service und
+die Testprojekte verwenden `net11.0`. `global.json` erlaubt mit `latestMajor`
+die Auswahl eines höheren installierten SDKs. Für den Client zusätzlich die zu
+seinen Zielen passenden MAUI-Workloads und Plattform-SDKs installieren.
+Visual Studio muss das verwendete .NET SDK unterstützen.
 
 ```powershell
 # Gesamte Anwendung für die lokale Windows-Entwicklung:
@@ -85,8 +88,9 @@ dotnet build RevolutReplica.sln -p:ClientTargetFrameworks=net10.0-windows10.0.19
 dotnet build solutions/Backend.slnf
 ```
 
-`ClientTargetFrameworks` begrenzt ausschließlich den MAUI-Build. Die Backend-Projekte
-bleiben bei `net10.0`; die ursprünglichen mobilen Client-Ziele bleiben verfügbar.
+`ClientTargetFrameworks` begrenzt ausschließlich den MAUI-Build. Gateway und die
+übrigen Services verwenden derzeit `net10.0`, Identity und die Testprojekte
+`net11.0`; die ursprünglichen mobilen Client-Ziele bleiben verfügbar.
 
 Die [Entwicklungsanleitung](docs/DEVELOPMENT.md) erklärt Startprofile, weitere
 Plattformen, Docker und lokale Ports. Die [Architekturübersicht](docs/ARCHITECTURE.md)
@@ -95,10 +99,13 @@ zeigt, wo neue Klassen hingehören. Neue Tests folgen den Regeln in
 
 ## Aktueller Funktionsumfang
 
-Die Backend-Projekte sind startbare Hosts mit `/health/public`. Das Gateway hat
-das YARP-Paket bereits referenziert. Die MAUI-App enthält die bestehende Beispielseite.
-Routing, Identity/KYC, JWT, Ledger-Buchungen, FX-Simulation, Messaging,
-Fraud-Erkennung und SignalR sind noch umzusetzen.
+Die Backend-Projekte sind startbare Hosts mit `/health/public`. Der Identity-Service
+unterstützt die Registrierung und die Prüfung von Zugangsdaten. Das YARP-Gateway
+leitet diese beiden öffentlichen Endpunkte lokal an den Identity-Service weiter.
+Die MAUI-App enthält die bestehende Beispielseite. Ein JWT wird noch nicht
+ausgestellt; Gateway-Authentifizierung, ein geschützter KYC-Endpunkt,
+Ledger-Buchungen, FX-Simulation, Messaging, Fraud-Erkennung und SignalR sind
+noch umzusetzen.
 
 Die Solution-Struktur bereitet diese Entwicklung vor; die fachlichen Regeln und
 Service-Grenzen sind in [ARCHITECTURE.md](docs/ARCHITECTURE.md) festgehalten.

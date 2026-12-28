@@ -46,8 +46,10 @@ und [Solution-Filter](https://learn.microsoft.com/en-us/visualstudio/msbuild/sol
 
 ## Voraussetzungen und Build
 
-Das Repository legt über `global.json` SDK `10.0.403` fest und akzeptiert neuere
-Patches derselben 10.0.4xx-SDK-Reihe. Der Backend-Build benötigt keine MAUI-Workloads.
+`global.json` gibt SDK `10.0.403` als Ausgangsversion und `latestMajor` für die
+SDK-Auswahl an. Für den Identity-Service und die Testprojekte mit Ziel `net11.0`
+ist mindestens ein passendes .NET-11-SDK erforderlich. Der Backend-Build benötigt
+keine MAUI-Workloads.
 Für MAUI sind die zum Ziel passenden Workloads, Plattform-SDKs und gegebenenfalls
 ein Simulator nötig. Apple-Ziele benötigen eine passende Mac-/Xcode-Buildumgebung.
 
@@ -79,8 +81,9 @@ Warnungen als Fehler. Der MAUI-Bereich besitzt bewusst eine eigene
 ## Lokale Infrastruktur
 
 Docker mit Compose v2 und Linux-Containern wird für SQL Server und RabbitMQ benötigt.
-Die bisherigen Hosts prüfen aktuell nur ihre eigene Erreichbarkeit und verbinden
-sich noch nicht mit diesen Diensten.
+Die Health-Checks prüfen aktuell nur die Erreichbarkeit des jeweiligen Hosts.
+Identity verwendet SQL Server für Benutzer; die übrigen Hosts sind noch nicht
+mit SQL Server oder RabbitMQ integriert.
 
 Bei einem frischen Clone `.env.example` nach `.env` kopieren und die lokalen
 Zugangsdaten setzen. Eine bereits vorhandene `.env` nicht überschreiben.
@@ -141,6 +144,31 @@ Alle Hosts haben den Endpunkt `/health/public` mit der Antwort `Healthy`.
 Er prüft aktuell weder SQL Server noch RabbitMQ. Die HTTP-Profile binden für die
 lokale Entwicklung an localhost. Authentifizierung und TLS-Konfiguration gehören
 zur weiteren Implementierung.
+
+## Registrierung und Login über das Gateway
+
+Das Gateway leitet momentan zwei öffentliche `POST`-Routen an Identity weiter:
+
+| Gateway | Identity-Ziel |
+| --- | --- |
+| `http://localhost:5000/api/v1/auth/register` | `http://localhost:5001/api/v1/auth/register` |
+| `http://localhost:5000/api/v1/auth/login` | `http://localhost:5001/api/v1/auth/login` |
+
+In Visual Studio das Profil `Backend` starten oder Identity und Gateway getrennt
+starten. `Gateway.http` enthält lokale Anfragen für Health sowie die Validierung
+von Registrierung und Login. Die bestehenden Anfragen in `Identity.http` können
+ebenfalls mit Port `5000` über das Gateway getestet werden. Identity benötigt seine konfigurierte
+Datenbankverbindung; Gateway und Identity laufen als getrennte Prozesse.
+
+Die Routendefinitionen stehen in der `appsettings.json` des Gateways. Das lokale
+Ziel `http://localhost:5001/` steht in `appsettings.Development.json` und gilt
+für das Entwicklungsprofil. Andere Umgebungen müssen ihr eigenes Identity-Ziel
+konfigurieren, zum Beispiel über die Umgebungsvariable
+`ReverseProxy__Clusters__identity__Destinations__identity-api__Address`.
+
+Nur diese beiden Routen sind im Gateway eingerichtet. Eine Anmeldung liefert
+derzeit noch keinen JWT; Token-Prüfung, geschützte Routen und TLS sind noch nicht
+implementiert. Die HTTP-Adressen sind für die lokale Entwicklung vorgesehen.
 
 ## Neues Projekt hinzufügen
 

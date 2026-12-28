@@ -1,10 +1,14 @@
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHealthChecks();
+builder.Services.AddReverseProxy()
+    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
 var app = builder.Build();
 
-// Step 1 checks the host only. Proxy routes and JWT validation arrive in Step 2.
 app.MapHealthChecks("/health/public");
+app.MapReverseProxy();
 
 app.Run();
+
+public partial class Program { }

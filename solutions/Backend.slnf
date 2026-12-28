@@ -8,7 +8,8 @@
       "src\\Services\\Fx\\RevolutReplica.Fx.Api\\RevolutReplica.Fx.Api.csproj",
       "src\\Services\\Identity\\RevolutReplica.Identity.Api\\RevolutReplica.Identity.Api.csproj",
       "src\\Services\\Notifications\\RevolutReplica.Notifications.Api\\RevolutReplica.Notifications.Api.csproj",
-      "tests\\Services\\Identity\\RevolutReplica.Identity.IntegrationTests\\RevolutReplica.Identity.IntegrationTests.csproj"
+      "tests\\Services\\Identity\\RevolutReplica.Identity.IntegrationTests\\RevolutReplica.Identity.IntegrationTests.csproj",
+      "tests\\Gateway\\RevolutReplica.Gateway.IntegrationTests\\RevolutReplica.Gateway.IntegrationTests.csproj"
     ]
   }
 }

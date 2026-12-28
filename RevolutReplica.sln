@@ -102,6 +102,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Glossar-Folder", "Glossar-F
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevolutReplica.Identity.IntegrationTests", "tests\Services\Identity\RevolutReplica.Identity.IntegrationTests\RevolutReplica.Identity.IntegrationTests.csproj", "{F017EE9B-FD93-439A-B716-550D94E7D2C3}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Gateway", "Gateway", "{723FC03A-22FE-2D08-A425-8AF268E55C50}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevolutReplica.Gateway.IntegrationTests", "tests\Gateway\RevolutReplica.Gateway.IntegrationTests\RevolutReplica.Gateway.IntegrationTests.csproj", "{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -208,6 +212,18 @@ Global
 		{F017EE9B-FD93-439A-B716-550D94E7D2C3}.Release|x64.Build.0 = Release|Any CPU
 		{F017EE9B-FD93-439A-B716-550D94E7D2C3}.Release|x86.ActiveCfg = Release|Any CPU
 		{F017EE9B-FD93-439A-B716-550D94E7D2C3}.Release|x86.Build.0 = Release|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Debug|x64.Build.0 = Debug|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Debug|x86.Build.0 = Debug|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Release|x64.ActiveCfg = Release|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Release|x64.Build.0 = Release|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Release|x86.ActiveCfg = Release|Any CPU
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -233,6 +249,8 @@ Global
 		{1154BA59-6022-4FC0-8EFD-9436A3573B4C} = {C25D99ED-2A05-43D5-8965-E4AA61BE97A2}
 		{05D14435-EE76-4DD3-961A-23B40F9CF745} = {C25D99ED-2A05-43D5-8965-E4AA61BE97A2}
 		{F017EE9B-FD93-439A-B716-550D94E7D2C3} = {D74259EB-2740-45FB-A937-47DF29AF64EC}
+		{723FC03A-22FE-2D08-A425-8AF268E55C50} = {D74259EB-2740-45FB-A937-47DF29AF64EC}
+		{EB340BB2-A3C8-4C02-AE35-3DE824FB3573} = {723FC03A-22FE-2D08-A425-8AF268E55C50}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B080E9C8-DADA-451E-BFB0-AEB0629BE1F1}

@@ -16,7 +16,8 @@ flowchart LR
     Gateway --> Notifications[Notifications]
 ```
 
-Das Diagramm zeigt die vorgesehenen Kommunikationsgrenzen. Die Routen und
+Das Diagramm zeigt die vorgesehenen Kommunikationsgrenzen. Das Gateway leitet
+bereits Registrierung und Login an Identity weiter; die übrigen Routen und
 Service-Aufrufe sind noch nicht implementiert. RabbitMQ wird bei der Umsetzung
 der Ereignisse ergänzt. Jeder Service besitzt seine eigene SQL-Datenbank.
 
@@ -25,7 +26,7 @@ der Ereignisse ergänzt. Jeder Service besitzt seine eigene SQL-Datenbank.
 | Projekt | Verantwortung |
 | --- | --- |
 | `RevolutReplica.Client` | Native MAUI-Oberfläche und Navigation; künftig MVVM und API-Clients |
-| `RevolutReplica.Gateway` | Künftig Routing, Zugangsprüfung und Rate Limiting mit YARP |
+| `RevolutReplica.Gateway` | Routing mit YARP; künftig Zugangsprüfung und Rate Limiting |
 | `RevolutReplica.Identity.Api` | Künftig Benutzer, Authentifizierung, Rollen und KYC |
 | `RevolutReplica.Accounts.Api` | Künftig Konten, IBAN, Ledger und atomare Transfers |
 | `RevolutReplica.Fx.Api` | Künftig simulierte Wechselkurse und Währungsumrechnung |

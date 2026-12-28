@@ -1,0 +1,22 @@
+@GatewayAddress = http://localhost:5000
+
+### Gateway health
+GET {{GatewayAddress}}/health/public
+
+### Registration validation (expected: 400 Bad Request)
+POST {{GatewayAddress}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "email": "",
+  "password": ""
+}
+
+### Login validation (expected: 400 Bad Request)
+POST {{GatewayAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "",
+  "password": ""
+}
