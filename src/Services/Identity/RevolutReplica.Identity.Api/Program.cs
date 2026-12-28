@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using RevolutReplica.Identity.Api.Infrastructure;
 using RevolutReplica.Identity.Api.Domain;
+using OpenIddict.Abstractions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,9 +23,25 @@ builder.Services.AddOpenIddict()
     {
         options.UseEntityFrameworkCore()
                .UseDbContext<IdentityAppDbContext>();
+    })
+    .AddServer(options => {
+        options.SetAuthorizationEndpointUris("/connect/authorize").AllowAuthorizationCodeFlow();
+        options.SetTokenEndpointUris("/connect/token");
+        options.RequireProofKeyForCodeExchange();
+        options.Configure(server => server.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain));
+        options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
+        if (builder.Environment.IsDevelopment())
+        {
+            options.AddDevelopmentSigningCertificate();
+            options.AddDevelopmentEncryptionCertificate();
+        }
     });
 
 var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
 
 // Liveness only; database and broker readiness are added with their integrations.
 app.MapHealthChecks("/health/public");

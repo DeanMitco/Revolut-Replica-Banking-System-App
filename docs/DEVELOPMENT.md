@@ -170,6 +170,22 @@ Nur diese beiden Routen sind im Gateway eingerichtet. Eine Anmeldung liefert
 derzeit noch keinen JWT; Token-Prüfung, geschützte Routen und TLS sind noch nicht
 implementiert. Die HTTP-Adressen sind für die lokale Entwicklung vorgesehen.
 
+## OpenIddict Discovery
+
+Das Identity-Projekt besitzt ein `https`-Startprofil mit
+`https://localhost:7001` und `http://localhost:5001`. Über HTTPS ist die
+OpenID-Connect-Konfiguration unter
+`https://localhost:7001/.well-known/openid-configuration` erreichbar. Der Server
+ist für Authorization Code mit verpflichtendem PKCE und ausschließlich `S256`
+vorbereitet. Der interaktive Anmeldeablauf und die Token-Ausstellung sind noch
+nicht fertiggestellt.
+
+Die OpenIddict-Entwicklungszertifikate werden nur in `Development` registriert.
+Andere Umgebungen benötigen gesondert konfigurierte Signier- und
+Verschlüsselungszertifikate. Das HTTPS-Entwicklungszertifikat des Webservers ist
+unabhängig davon; eine eventuelle Vertrauensstellung kann lokal über
+`dotnet dev-certs https --trust` eingerichtet werden.
+
 ## Neues Projekt hinzufügen
 
 Neue API-Projekte in `src/Services/<Fachbereich>/`, Clients unter `src/Clients/`
