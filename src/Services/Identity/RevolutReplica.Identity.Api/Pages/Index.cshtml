@@ -1,0 +1,12 @@
+@page
+
+<h1>RevolutReplica Identity</h1>
+
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <p>Du bist angemeldet und kannst zu deiner Anwendung zurückkehren.</p>
+}
+else
+{
+    <p><a asp-page="/Account/Login">Anmelden</a></p>
+}

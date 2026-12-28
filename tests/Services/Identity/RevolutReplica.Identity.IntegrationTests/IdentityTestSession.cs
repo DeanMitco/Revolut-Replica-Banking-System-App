@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RevolutReplica.Identity.Api.Domain;
@@ -46,6 +47,13 @@ internal sealed class IdentityTestSession : IAsyncDisposable
         Assert.True(result.Succeeded, "Unable to create the isolated test user.");
         return user;
     }
+
+    public HttpClient CreateBrowserClient() => factory.CreateClient(new WebApplicationFactoryClientOptions
+    {
+        BaseAddress = new Uri("https://localhost:7001"),
+        AllowAutoRedirect = false,
+        HandleCookies = true
+    });
 
     public async ValueTask DisposeAsync()
     {

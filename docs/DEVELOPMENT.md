@@ -188,18 +188,27 @@ unabhängig davon; eine eventuelle Vertrauensstellung kann lokal über
 
 ## Interaktive Anmeldung: aktueller Stand
 
-Der Identity-Service registriert Razor Pages und verwendet für die spätere
+Der Identity-Service registriert Razor Pages und verwendet für die
 Browser-Sitzung das Identity-Anwendungscookie mit Login-Pfad `/account/login`.
 Das Cookie ist nur über HTTPS übertragbar, nicht per JavaScript lesbar und nutzt
-`SameSite=Lax`. Die Anmeldung über diesen Pfad muss noch implementiert werden.
+`SameSite=Lax`. Die Anmeldeseite akzeptiert nur HTTPS, verwendet ASP.NET Core
+Identity und berücksichtigt die Kontosperre. Bei späterer TLS-Terminierung an
+einem Reverse Proxy müssen vertrauenswürdige Forwarded Headers korrekt konfiguriert
+werden, damit der Dienst das ursprüngliche HTTPS-Schema erkennt.
 Razor Pages erzwingen bei Formular-POSTs standardmäßig einen Antiforgery-Token;
 der Form-Tag-Helper ist in `Pages/_ViewImports.cshtml` registriert.
 
+Zum lokalen Testen Identity mit dem Profil `https` starten und
+`https://localhost:7001/account/login` im Browser öffnen. Zugangsdaten müssen zu
+einem zuvor registrierten lokalen Testbenutzer gehören. Eine angegebene
+`returnUrl` wird ausschließlich akzeptiert, wenn sie lokal ist. Ohne `returnUrl`
+führt die Anmeldung auf die einfache Identity-Startseite.
+
 Der bestehende JSON-Endpunkt `/api/v1/auth/login` prüft Zugangsdaten, stellt
 aber weder das Browser-Cookie noch einen OpenID-Connect-Token aus. Für den
-Authorization-Code-Flow ist deshalb eine eigenständige Browser-Anmeldeseite
-vorgesehen. Diese Seite gehört zum Identity-Service; das MAUI-Frontend bleibt
-ein separates Projekt.
+Authorization-Code-Flow gibt es deshalb eine eigenständige Browser-Anmeldeseite.
+Diese Seite gehört zum Identity-Service; das MAUI-Frontend bleibt ein separates
+Projekt. Der Authorization-Endpunkt und die Token-Ausstellung fehlen noch.
 
 Die OpenIddict-Integrationstests registrieren nur kurzlebige Test-Clients in der
 isolierten Testdatenbank und entfernen sie anschließend. Es existiert dadurch

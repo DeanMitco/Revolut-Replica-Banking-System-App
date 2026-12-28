@@ -45,8 +45,9 @@ muss später ein isolierter SQL-Server-Testdienst konfiguriert werden.
 Die OpenIddict-Tests prüfen Discovery, Cookie-Konfiguration und die Ablehnung von
 unbekannten Clients, nicht registrierten Redirect-Adressen sowie fehlendem oder
 unzulässigem PKCE. Sie legen dafür kurzlebige Clients ausschließlich in der
-Testdatenbank an. Die vollständige Browser-Anmeldung und die Token-Ausstellung
-sind noch zu implementieren und zu testen.
+Testdatenbank an. Weitere Integrationstests prüfen das Browser-Login, den
+Antiforgery-Schutz, das Cookie, Rückleitungen und die Kontosperre. Der
+vollständige Authorization-Code-Flow und die Token-Ausstellung fehlen noch.
 
 - Unit-Tests prüfen fachliche Regeln und Anwendungsfälle ohne Netzwerk oder Datenbank.
 - Integrationstests prüfen APIs, Persistenz und Messaging mit den tatsächlichen
