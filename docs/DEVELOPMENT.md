@@ -186,6 +186,26 @@ Verschlüsselungszertifikate. Das HTTPS-Entwicklungszertifikat des Webservers is
 unabhängig davon; eine eventuelle Vertrauensstellung kann lokal über
 `dotnet dev-certs https --trust` eingerichtet werden.
 
+## Interaktive Anmeldung: aktueller Stand
+
+Der Identity-Service registriert Razor Pages und verwendet für die spätere
+Browser-Sitzung das Identity-Anwendungscookie mit Login-Pfad `/account/login`.
+Das Cookie ist nur über HTTPS übertragbar, nicht per JavaScript lesbar und nutzt
+`SameSite=Lax`. Die Anmeldung über diesen Pfad muss noch implementiert werden.
+Razor Pages erzwingen bei Formular-POSTs standardmäßig einen Antiforgery-Token;
+der Form-Tag-Helper ist in `Pages/_ViewImports.cshtml` registriert.
+
+Der bestehende JSON-Endpunkt `/api/v1/auth/login` prüft Zugangsdaten, stellt
+aber weder das Browser-Cookie noch einen OpenID-Connect-Token aus. Für den
+Authorization-Code-Flow ist deshalb eine eigenständige Browser-Anmeldeseite
+vorgesehen. Diese Seite gehört zum Identity-Service; das MAUI-Frontend bleibt
+ein separates Projekt.
+
+Die OpenIddict-Integrationstests registrieren nur kurzlebige Test-Clients in der
+isolierten Testdatenbank und entfernen sie anschließend. Es existiert dadurch
+noch keine dauerhafte MAUI-Clientregistrierung. Deren Client-ID und Redirect-URI
+werden beim Aufbau des tatsächlichen Client-Flows festgelegt.
+
 ## Neues Projekt hinzufügen
 
 Neue API-Projekte in `src/Services/<Fachbereich>/`, Clients unter `src/Clients/`

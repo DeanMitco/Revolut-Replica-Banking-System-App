@@ -42,6 +42,12 @@ Erfolgstest erstellten Benutzer nach Möglichkeit wieder.
 Die bisherige LocalDB-Konfiguration ist Windows-spezifisch. Für CI auf Linux
 muss später ein isolierter SQL-Server-Testdienst konfiguriert werden.
 
+Die OpenIddict-Tests prüfen Discovery, Cookie-Konfiguration und die Ablehnung von
+unbekannten Clients, nicht registrierten Redirect-Adressen sowie fehlendem oder
+unzulässigem PKCE. Sie legen dafür kurzlebige Clients ausschließlich in der
+Testdatenbank an. Die vollständige Browser-Anmeldung und die Token-Ausstellung
+sind noch zu implementieren und zu testen.
+
 - Unit-Tests prüfen fachliche Regeln und Anwendungsfälle ohne Netzwerk oder Datenbank.
 - Integrationstests prüfen APIs, Persistenz und Messaging mit den tatsächlichen
   Abhängigkeiten. SQL-Transaktionen und Nebenläufigkeit mit SQL Server testen.

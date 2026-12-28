@@ -17,7 +17,15 @@ builder.Services.AddDbContext<IdentityAppDbContext>(options =>
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<IdentityAppDbContext>()
     .AddDefaultTokenProviders();
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/account/login";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+});
 builder.Services.AddControllers();
+builder.Services.AddRazorPages();
 builder.Services.AddOpenIddict()
     .AddCore(options =>
     {
@@ -46,6 +54,7 @@ app.UseAuthorization();
 // Liveness only; database and broker readiness are added with their integrations.
 app.MapHealthChecks("/health/public");
 app.MapControllers();
+app.MapRazorPages();
 
 app.Run();
 
