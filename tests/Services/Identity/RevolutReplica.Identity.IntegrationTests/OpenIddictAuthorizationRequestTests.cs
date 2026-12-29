@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +50,77 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
             BaseAddress = new Uri("https://localhost:7001"),
             AllowAutoRedirect = false
         });
+    }
+
+    [Fact]
+    public async Task ValidAuthorizationRequestRedirectsToLoginAndPreservesRequest()
+    {
+        var parameters = RequestParameters(clientId, RedirectUri);
+        AddS256(parameters);
+        var requestPath = QueryHelpers.AddQueryString("/connect/authorize", parameters);
+
+        using var response = await client.GetAsync(requestPath);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = Assert.IsType<Uri>(response.Headers.Location);
+        Assert.Equal("/account/login", location.AbsolutePath);
+        var loginQuery = QueryHelpers.ParseQuery(location.Query);
+        Assert.Equal(requestPath, loginQuery["ReturnUrl"].ToString());
+    }
+
+    [Fact]
+    public async Task PromptNoneWithoutSessionReturnsLoginRequiredToRegisteredClient()
+    {
+        var parameters = RequestParameters(clientId, RedirectUri);
+        parameters["prompt"] = "none";
+        AddS256(parameters);
+
+        using var response = await client.GetAsync(QueryHelpers.AddQueryString("/connect/authorize", parameters));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = Assert.IsType<Uri>(response.Headers.Location);
+        Assert.Equal(RedirectUri, location.GetLeftPart(UriPartial.Path));
+        var query = QueryHelpers.ParseQuery(location.Query);
+        Assert.Equal("login_required", query["error"].ToString());
+        Assert.Equal("test-state", query["state"].ToString());
+        Assert.False(query.ContainsKey("code"));
+    }
+
+    [Fact]
+    public async Task LoginReturnsToAuthorizationButDoesNotIssueCodeYet()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        const string password = "TestPassword123!";
+        await test.CreateUserAsync(email, password);
+        var parameters = RequestParameters(clientId, RedirectUri);
+        AddS256(parameters);
+        var requestPath = QueryHelpers.AddQueryString("/connect/authorize", parameters);
+
+        using var authorization = await client.GetAsync(requestPath);
+        var loginLocation = Assert.IsType<Uri>(authorization.Headers.Location);
+        using var loginPage = await client.GetAsync(loginLocation);
+        Assert.Equal(HttpStatusCode.OK, loginPage.StatusCode);
+        var html = await loginPage.Content.ReadAsStringAsync();
+        var input = Regex.Match(html, "<input\\b[^>]*name=\"__RequestVerificationToken\"[^>]*>", RegexOptions.IgnoreCase);
+        Assert.True(input.Success);
+        var token = Regex.Match(input.Value, "value=\"([^\"]+)\"", RegexOptions.IgnoreCase);
+        Assert.True(token.Success);
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token.Groups[1].Value),
+            ["Email"] = email,
+            ["Password"] = password,
+            ["ReturnUrl"] = requestPath
+        });
+
+        using var login = await client.PostAsync("/account/login", form);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal(requestPath, login.Headers.Location?.OriginalString);
+
+        using var resumed = await client.GetAsync(login.Headers.Location);
+        Assert.Equal(HttpStatusCode.NotImplemented, resumed.StatusCode);
+        Assert.Null(resumed.Headers.Location);
     }
 
     [Theory]

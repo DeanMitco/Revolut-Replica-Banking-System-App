@@ -208,7 +208,12 @@ Der bestehende JSON-Endpunkt `/api/v1/auth/login` prüft Zugangsdaten, stellt
 aber weder das Browser-Cookie noch einen OpenID-Connect-Token aus. Für den
 Authorization-Code-Flow gibt es deshalb eine eigenständige Browser-Anmeldeseite.
 Diese Seite gehört zum Identity-Service; das MAUI-Frontend bleibt ein separates
-Projekt. Der Authorization-Endpunkt und die Token-Ausstellung fehlen noch.
+Projekt. Eine gültige OpenIddict-Autorisierungsanfrage leitet unangemeldete
+Benutzer zur Browser-Anmeldung weiter und behält die ursprüngliche Anfrage als
+lokale Rücksprungadresse. Bei `prompt=none` wird stattdessen `login_required`
+an den registrierten Client zurückgegeben. Nach erfolgreicher Anmeldung antwortet
+der Autorisierungsendpunkt derzeit mit HTTP 501: Zustimmung und Ausgabe von
+Autorisierungscodes und Tokens sind noch nicht implementiert.
 
 Die OpenIddict-Integrationstests registrieren nur kurzlebige Test-Clients in der
 isolierten Testdatenbank und entfernen sie anschließend. Es existiert dadurch
