@@ -74,4 +74,46 @@ public class AuthorizationController : Controller
         var model = new ConsentViewModel(string.IsNullOrWhiteSpace(displayName) ? clientId : displayName, request.GetScopes().ToArray());
         return View("Consent", model);
     }
+
+    [HttpPost("~/connect/authorize")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Decide([FromForm] string? decision)
+    {
+        var authentication = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+
+        var request = HttpContext.GetOpenIddictServerRequest()
+            ?? throw new InvalidOperationException("The OpenID Connect request is unavailable.");
+
+        if (!authentication.Succeeded || authentication.Principal is null)
+        {
+            return Unauthorized();
+        }
+
+        ApplicationUser? user = await _userManager.GetUserAsync(authentication.Principal);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var clientId = request.ClientId!;
+        var application = await _applicationManager.FindByClientIdAsync(clientId);
+        if (application is null)
+        {
+            return BadRequest();
+        }
+
+        if (await _applicationManager.GetConsentTypeAsync(application) != ConsentTypes.Explicit)
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented);
+        }
+
+        if (decision != "deny")
+        {
+            return BadRequest();
+        }
+        return Forbid(new AuthenticationProperties(new Dictionary<string, string?>
+        {
+            [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.AccessDenied
+        }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
 }

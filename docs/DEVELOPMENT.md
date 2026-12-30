@@ -214,8 +214,23 @@ lokale Rücksprungadresse. Bei `prompt=none` wird stattdessen `login_required`
 an den registrierten Client zurückgegeben. Nach erfolgreicher Anmeldung zeigt
 der Identity-Service bei Clients mit expliziter Zustimmung den App-Namen und die
 angeforderten Berechtigungen an. Bei `prompt=none` erhält der Client in diesem
-Fall `consent_required`. Das Erteilen oder Ablehnen der Zustimmung und die
-Code-Ausstellung folgen im nächsten Schritt.
+Fall `consent_required`. Klickt der Benutzer auf **Ablehnen**, erhält der
+registrierte Client `access_denied`. Das Erlauben und die Code-Ausstellung
+folgen im nächsten Schritt.
+
+### Ablehnen im Browser ausprobieren
+
+1. In Visual Studio `RevolutReplica.Identity.Api` als Startprojekt auswählen,
+   das Profil **Consent-Browsertest** wählen und **F5** drücken.
+2. Der Browser öffnet [den lokalen Testclient](https://localhost:7001/dev/consent).
+   Das Profil registriert die öffentliche App `local-consent-browser` beim
+   ersten Start in der konfigurierten Entwicklungsdatenbank. OpenIddict erzeugt
+   die `request_uri` für die jeweilige Anfrage automatisch.
+3. Mit einem lokalen Testbenutzer anmelden. Bei Bedarf vorher die erste
+   Registrierungsanfrage in `Identity.http` mit eigenen Testdaten senden.
+4. Bei **Lokale Browser-Testapp** auf **Ablehnen** klicken. Die Testapp zeigt
+   die Bestätigung der Ablehnung an. Für einen neuen Durchlauf erneut
+   `/dev/consent` öffnen.
 
 Die OpenIddict-Integrationstests registrieren nur kurzlebige Test-Clients in der
 isolierten Testdatenbank und entfernen sie anschließend. Es existiert dadurch

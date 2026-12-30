@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using RevolutReplica.Identity.Api.Infrastructure;
 using RevolutReplica.Identity.Api.Domain;
+using RevolutReplica.Identity.Api.Development;
 using OpenIddict.Abstractions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +39,7 @@ builder.Services.AddOpenIddict()
         options.RequireProofKeyForCodeExchange();
         options.Configure(server => server.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain));
         options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
+        options.EnableAuthorizationRequestCaching();
         if (builder.Environment.IsDevelopment())
         {
             options.AddDevelopmentSigningCertificate();
@@ -55,6 +57,10 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/public");
 app.MapControllers();
 app.MapRazorPages();
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("ConsentBrowserDemo"))
+{
+    await ConsentBrowserDemo.MapAsync(app);
+}
 
 app.Run();
 

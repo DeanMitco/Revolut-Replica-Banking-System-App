@@ -59,7 +59,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
     {
         var parameters = RequestParameters(clientId, RedirectUri);
         AddS256(parameters);
-        var requestPath = QueryHelpers.AddQueryString("/connect/authorize", parameters);
+        var requestPath = await CacheRequestAsync(parameters);
 
         using var response = await client.GetAsync(requestPath);
 
@@ -77,7 +77,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         parameters["prompt"] = "none";
         AddS256(parameters);
 
-        using var response = await client.GetAsync(QueryHelpers.AddQueryString("/connect/authorize", parameters));
+        using var response = await client.GetAsync(await CacheRequestAsync(parameters));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var location = Assert.IsType<Uri>(response.Headers.Location);
@@ -127,9 +127,11 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         await using var test = new IdentityTestSession();
         var email = test.NewEmail();
         await test.CreateUserAsync(email, TestPassword);
-        var returnUrl = await SignInForAuthorizationAsync(email);
-
-        using var response = await client.GetAsync(QueryHelpers.AddQueryString(returnUrl, "prompt", "none"));
+        await SignInForAuthorizationAsync(email);
+        var parameters = RequestParameters(clientId, RedirectUri);
+        AddS256(parameters);
+        parameters["prompt"] = "none";
+        using var response = await client.GetAsync(await CacheRequestAsync(parameters));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var location = Assert.IsType<Uri>(response.Headers.Location);
@@ -140,11 +142,62 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         Assert.False(query.ContainsKey("code"));
     }
 
+    [Theory]
+    [InlineData(true, "deny", HttpStatusCode.Redirect)]
+    [InlineData(false, "deny", HttpStatusCode.BadRequest)]
+    [InlineData(true, "other", HttpStatusCode.BadRequest)]
+    public async Task ConsentFormRequiresTokenAndExplicitDenial(bool includeToken, string decision, HttpStatusCode status)
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, TestPassword);
+        var returnUrl = await SignInForAuthorizationAsync(email);
+        using var page = await client.GetAsync(returnUrl);
+        var html = await page.Content.ReadAsStringAsync();
+        var form = Regex.Match(html, @"<form\b[^>]*>(.*?)</form>", RegexOptions.Singleline);
+        Assert.True(form.Success);
+        Assert.Contains("action=\"/connect/authorize\"", form.Value);
+        Assert.Contains("name=\"decision\" value=\"deny\"", form.Value);
+        var fields = Regex.Matches(form.Value, "<input\\b[^>]*name=\"([^\"]+)\"[^>]*value=\"([^\"]+)\"[^>]*>")
+            .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value));
+        Assert.Equal(clientId, fields["client_id"]);
+        Assert.Equal(QueryHelpers.ParseQuery(new Uri(client.BaseAddress!, returnUrl).Query)["request_uri"].ToString(), fields["request_uri"]);
+        if (!includeToken)
+        {
+            Assert.True(fields.Remove("__RequestVerificationToken"));
+        }
+        fields["decision"] = decision;
+        using var body = new FormUrlEncodedContent(fields);
+
+        using var response = await client.PostAsync("/connect/authorize", body);
+
+        Assert.Equal(status, response.StatusCode);
+        if (status == HttpStatusCode.Redirect)
+        {
+            var location = Assert.IsType<Uri>(response.Headers.Location);
+            Assert.Equal(RedirectUri, location.GetLeftPart(UriPartial.Path));
+            var query = QueryHelpers.ParseQuery(location.Query);
+            Assert.Equal("access_denied", query["error"].ToString());
+            Assert.Equal("test-state", query["state"].ToString());
+            Assert.False(query.ContainsKey("code"));
+        }
+    }
+
+    private async Task<string> CacheRequestAsync(Dictionary<string, string?> parameters)
+    {
+        using var response = await client.GetAsync(QueryHelpers.AddQueryString("/connect/authorize", parameters));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = new Uri(client.BaseAddress!, Assert.IsType<Uri>(response.Headers.Location));
+        Assert.Equal("/connect/authorize", location.AbsolutePath);
+        Assert.False(string.IsNullOrEmpty(QueryHelpers.ParseQuery(location.Query)["request_uri"]));
+        return location.PathAndQuery;
+    }
+
     private async Task<string> SignInForAuthorizationAsync(string email)
     {
         var parameters = RequestParameters(clientId, RedirectUri);
         AddS256(parameters);
-        var requestPath = QueryHelpers.AddQueryString("/connect/authorize", parameters);
+        var requestPath = await CacheRequestAsync(parameters);
 
         using var authorization = await client.GetAsync(requestPath);
         var loginLocation = Assert.IsType<Uri>(authorization.Headers.Location);

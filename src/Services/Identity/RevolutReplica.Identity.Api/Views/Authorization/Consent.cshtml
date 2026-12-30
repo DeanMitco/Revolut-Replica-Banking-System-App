@@ -26,11 +26,18 @@
                     <li>@(scope == Scopes.OpenId ? "Die App möchte dich anhand deiner Benutzer-ID erkennen." : scope)</li>
                 }
             </ul>
+
         }
         else
         {
             <p>Die App hat keine Berechtigungen angefordert.</p>
         }
+        <form method="post" action="@Url.Content("~/connect/authorize")">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="client_id" value="@Context.Request.Query["client_id"]" />
+            <input type="hidden" name="request_uri" value="@Context.Request.Query["request_uri"]" />
+            <button type="submit" name="decision" value="deny">Ablehnen</button>
+        </form>
     </main>
 </body>
 </html>
