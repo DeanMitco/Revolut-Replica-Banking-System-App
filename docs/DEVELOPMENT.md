@@ -211,9 +211,11 @@ Diese Seite gehört zum Identity-Service; das MAUI-Frontend bleibt ein separates
 Projekt. Eine gültige OpenIddict-Autorisierungsanfrage leitet unangemeldete
 Benutzer zur Browser-Anmeldung weiter und behält die ursprüngliche Anfrage als
 lokale Rücksprungadresse. Bei `prompt=none` wird stattdessen `login_required`
-an den registrierten Client zurückgegeben. Nach erfolgreicher Anmeldung antwortet
-der Autorisierungsendpunkt derzeit mit HTTP 501: Zustimmung und Ausgabe von
-Autorisierungscodes und Tokens sind noch nicht implementiert.
+an den registrierten Client zurückgegeben. Nach erfolgreicher Anmeldung zeigt
+der Identity-Service bei Clients mit expliziter Zustimmung den App-Namen und die
+angeforderten Berechtigungen an. Bei `prompt=none` erhält der Client in diesem
+Fall `consent_required`. Das Erteilen oder Ablehnen der Zustimmung und die
+Code-Ausstellung folgen im nächsten Schritt.
 
 Die OpenIddict-Integrationstests registrieren nur kurzlebige Test-Clients in der
 isolierten Testdatenbank und entfernen sie anschließend. Es existiert dadurch

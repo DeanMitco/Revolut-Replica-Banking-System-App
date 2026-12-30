@@ -12,10 +12,12 @@ namespace RevolutReplica.Identity.Api.Endpoints.Authentication;
 public class AuthorizationController : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IOpenIddictApplicationManager _applicationManager;
 
-    public AuthorizationController(UserManager<ApplicationUser> userManager)
+    public AuthorizationController(UserManager<ApplicationUser> userManager, IOpenIddictApplicationManager applicationManager)
     {
         _userManager = userManager;
+        _applicationManager = applicationManager;
     }
 
     [HttpGet("~/connect/authorize")]
@@ -48,7 +50,28 @@ public class AuthorizationController : Controller
             return Unauthorized();
         }
 
-        // Consent and authorization code issuance have not been implemented yet.
-        return StatusCode(StatusCodes.Status501NotImplemented);
+        var clientId = request.ClientId!;
+        var application = await _applicationManager.FindByClientIdAsync(clientId);
+        if (application is null)
+        {
+            return BadRequest();
+        }
+
+        if (await _applicationManager.GetConsentTypeAsync(application) != ConsentTypes.Explicit)
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented);
+        }
+
+        if (request.HasPromptValue(PromptValues.None))
+        {
+            return Forbid(new AuthenticationProperties(new Dictionary<string, string?>
+            {
+                [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.ConsentRequired
+            }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
+        var displayName = await _applicationManager.GetDisplayNameAsync(application);
+        var model = new ConsentViewModel(string.IsNullOrWhiteSpace(displayName) ? clientId : displayName, request.GetScopes().ToArray());
+        return View("Consent", model);
     }
 }

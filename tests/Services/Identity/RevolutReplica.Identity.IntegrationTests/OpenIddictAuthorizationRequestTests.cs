@@ -13,6 +13,8 @@ namespace RevolutReplica.Identity.IntegrationTests;
 public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
 {
     private const string RedirectUri = "http://127.0.0.1:49152/callback";
+    private const string ClientDisplayName = "Banking & Test";
+    private const string TestPassword = "TestPassword123!";
     private IdentityApiFactory factory = null!;
     private IServiceScope scope = null!;
     private IOpenIddictApplicationManager applications = null!;
@@ -36,7 +38,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
             ClientId = clientId,
             ClientType = ClientTypes.Public,
             ConsentType = ConsentTypes.Explicit,
-            DisplayName = "Temporary integration test client"
+            DisplayName = ClientDisplayName
         };
         descriptor.RedirectUris.Add(new Uri(RedirectUri));
         descriptor.Permissions.Add(Permissions.Endpoints.Authorization);
@@ -86,16 +88,60 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         Assert.False(query.ContainsKey("code"));
     }
 
-    [Theory]
-    [InlineData(false, HttpStatusCode.NotImplemented)]
-    [InlineData(true, HttpStatusCode.Unauthorized)]
-    public async Task AuthorizationAfterLoginChecksWhetherAccountStillExists(
-        bool deleteAccountAfterLogin, HttpStatusCode expectedStatus)
+    [Fact]
+    public async Task AuthorizationAfterLoginDisplaysRegisteredClientAndOpenIdPermission()
     {
         await using var test = new IdentityTestSession();
         var email = test.NewEmail();
-        const string password = "TestPassword123!";
-        var user = await test.CreateUserAsync(email, password);
+        await test.CreateUserAsync(email, TestPassword);
+        var returnUrl = await SignInForAuthorizationAsync(email);
+
+        using var response = await client.GetAsync(returnUrl);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Null(response.Headers.Location);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains($"<h1>Bei {WebUtility.HtmlEncode(ClientDisplayName)} anmelden</h1>", html);
+        Assert.Contains("Die App möchte dich anhand deiner Benutzer-ID erkennen.", WebUtility.HtmlDecode(html));
+    }
+
+    [Fact]
+    public async Task AuthorizationRejectsSessionWhenAccountWasDeletedAfterLogin()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, TestPassword);
+        var returnUrl = await SignInForAuthorizationAsync(email);
+        Assert.True((await test.Users.DeleteAsync(user)).Succeeded);
+
+        using var response = await client.GetAsync(returnUrl);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+    }
+
+    [Fact]
+    public async Task PromptNoneAfterLoginReturnsConsentRequiredToRegisteredClient()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, TestPassword);
+        var returnUrl = await SignInForAuthorizationAsync(email);
+
+        using var response = await client.GetAsync(QueryHelpers.AddQueryString(returnUrl, "prompt", "none"));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = Assert.IsType<Uri>(response.Headers.Location);
+        Assert.Equal(RedirectUri, location.GetLeftPart(UriPartial.Path));
+        var query = QueryHelpers.ParseQuery(location.Query);
+        Assert.Equal("consent_required", query["error"].ToString());
+        Assert.Equal("test-state", query["state"].ToString());
+        Assert.False(query.ContainsKey("code"));
+    }
+
+    private async Task<string> SignInForAuthorizationAsync(string email)
+    {
         var parameters = RequestParameters(clientId, RedirectUri);
         AddS256(parameters);
         var requestPath = QueryHelpers.AddQueryString("/connect/authorize", parameters);
@@ -113,22 +159,14 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         {
             ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token.Groups[1].Value),
             ["Email"] = email,
-            ["Password"] = password,
+            ["Password"] = TestPassword,
             ["ReturnUrl"] = requestPath
         });
 
         using var login = await client.PostAsync("/account/login", form);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         Assert.Equal(requestPath, login.Headers.Location?.OriginalString);
-
-        if (deleteAccountAfterLogin)
-        {
-            Assert.True((await test.Users.DeleteAsync(user)).Succeeded);
-        }
-
-        using var resumed = await client.GetAsync(login.Headers.Location);
-        Assert.Equal(expectedStatus, resumed.StatusCode);
-        Assert.Null(resumed.Headers.Location);
+        return requestPath;
     }
 
     [Theory]

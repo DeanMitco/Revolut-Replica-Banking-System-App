@@ -1,0 +1,36 @@
+@model RevolutReplica.Identity.Api.Endpoints.Authentication.ConsentViewModel
+@using static OpenIddict.Abstractions.OpenIddictConstants
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bei @Model.ApplicationName anmelden</title>
+    <style>
+        body { margin: 0; font: 1rem/1.6 system-ui, sans-serif; color: #17283b; }
+        main { max-width: 38rem; margin: 8vh auto; padding: 0 1.5rem; overflow-wrap: anywhere; }
+        h1 { line-height: 1.2; }
+        h2 { font-size: 1.125rem; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Bei @Model.ApplicationName anmelden</h1>
+        @if (Model.Scopes.Count > 0)
+        {
+            <h2>Angeforderte Berechtigungen</h2>
+            <ul>
+                @foreach (var scope in Model.Scopes)
+                {
+                    <li>@(scope == Scopes.OpenId ? "Die App möchte dich anhand deiner Benutzer-ID erkennen." : scope)</li>
+                }
+            </ul>
+        }
+        else
+        {
+            <p>Die App hat keine Berechtigungen angefordert.</p>
+        }
+    </main>
+</body>
+</html>
