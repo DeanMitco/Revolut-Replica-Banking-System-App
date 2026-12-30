@@ -23,9 +23,7 @@ internal sealed class IdentityTestSession : IAsyncDisposable
         scope = factory.Services.CreateScope();
 
         var db = scope.ServiceProvider.GetRequiredService<IdentityAppDbContext>();
-        var connection = db.Database.GetDbConnection();
-        Assert.Equal("(localdb)\\MSSQLLocalDB", connection.DataSource);
-        Assert.Equal("RevolutReplica.Identity.Tests", connection.Database);
+        IdentityTestDatabase.VerifyTarget(db.Database.GetDbConnection());
 
         Users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         Client = factory.CreateClient();

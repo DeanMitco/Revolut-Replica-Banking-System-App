@@ -1,0 +1,46 @@
+name: Backend CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Restore backend packages
+        run: dotnet restore solutions/Backend.slnf
+
+      - name: Build backend
+        run: dotnet build solutions/Backend.slnf --configuration Release --no-restore
+
+      - name: Start SQL Server for this run
+        run: |
+          password="Aa1!$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "IDENTITY_TEST_SQL_PASSWORD=$password" >> "$GITHUB_ENV"
+          MSSQL_SA_PASSWORD="$password" RABBITMQ_DEFAULT_PASS=unused \
+            docker compose --env-file .env.example up -d --wait --wait-timeout 180 sqlserver
+
+      - name: Apply Identity migrations to the test database
+        run: |
+          dotnet tool install dotnet-ef --tool-path "$RUNNER_TEMP/ef" --version 11.0.1
+          export ConnectionStrings__identity_vault="Server=127.0.0.1,1433;Database=RevolutReplica.Identity.Tests;User ID=sa;Password=$IDENTITY_TEST_SQL_PASSWORD;TrustServerCertificate=True"
+          "$RUNNER_TEMP/ef/dotnet-ef" database update --configuration Release --no-build \
+            --project src/Services/Identity/RevolutReplica.Identity.Api
+
+      - name: Run backend tests
+        run: dotnet test solutions/Backend.slnf --configuration Release --no-build

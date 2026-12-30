@@ -96,8 +96,6 @@ public class RegistrationTests
     private static void VerifyTestDatabase(IServiceProvider services)
     {
         var dbContext = services.GetRequiredService<IdentityAppDbContext>();
-        var connection = dbContext.Database.GetDbConnection();
-        Assert.Equal("(localdb)\\MSSQLLocalDB", connection.DataSource);
-        Assert.Equal("RevolutReplica.Identity.Tests", connection.Database);
+        IdentityTestDatabase.VerifyTarget(dbContext.Database.GetDbConnection());
     }
 }

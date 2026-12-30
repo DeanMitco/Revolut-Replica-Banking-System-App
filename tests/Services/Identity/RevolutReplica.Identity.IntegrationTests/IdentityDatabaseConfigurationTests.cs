@@ -8,12 +8,11 @@ public class IdentityDatabaseConfigurationTests
     [Fact]
     public void TestDatabaseConfiguration()
     {
-        IdentityApiFactory factory = new IdentityApiFactory();
+        using IdentityApiFactory factory = new();
 
         using var scope = factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<RevolutReplica.Identity.Api.Infrastructure.IdentityAppDbContext>();
 
-        Assert.Equal("(localdb)\\MSSQLLocalDB", dbContext.Database.GetDbConnection().DataSource);
-        Assert.Equal("RevolutReplica.Identity.Tests", dbContext.Database.GetDbConnection().Database);
+        IdentityTestDatabase.VerifyTarget(dbContext.Database.GetDbConnection());
     }
 }

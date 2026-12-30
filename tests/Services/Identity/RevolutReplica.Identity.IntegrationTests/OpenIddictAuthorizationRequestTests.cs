@@ -27,9 +27,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         factory = new IdentityApiFactory();
         scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityAppDbContext>();
-        var connection = db.Database.GetDbConnection();
-        Assert.Equal("(localdb)\\MSSQLLocalDB", connection.DataSource);
-        Assert.Equal("RevolutReplica.Identity.Tests", connection.Database);
+        IdentityTestDatabase.VerifyTarget(db.Database.GetDbConnection());
 
         applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         clientId = $"integration-test-{Guid.NewGuid():N}";

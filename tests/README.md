@@ -39,8 +39,17 @@ vor Anfragen mit Datenbankzugriff, dass die konfigurierte Datenbank die erwartet
 Testdatenbank ist. Es verwendet synthetische Testbenutzer und entfernt die vom
 Erfolgstest erstellten Benutzer nach Möglichkeit wieder.
 
-Die bisherige LocalDB-Konfiguration ist Windows-spezifisch. Für CI auf Linux
-muss später ein isolierter SQL-Server-Testdienst konfiguriert werden.
+Der Workflow [Backend CI](../.github/workflows/backend-ci.yml) baut das Backend
+bei jedem Push und Pull Request. Auf dem GitHub-Runner startet Compose den
+SQL-Server-Dienst. Der Workflow erzeugt für diesen Lauf ein Passwort, wendet
+die EF-Migrationen auf `RevolutReplica.Identity.Tests` an und führt die
+Tests aus `solutions/Backend.slnf` aus. Unter **Actions → Backend CI** zeigt
+der Schritt **Run backend tests** die Ergebnisse beider Testprojekte an.
+
+Mit `IDENTITY_TEST_SQL_PASSWORD` verwenden die Identity-Tests den lokalen
+SQL-Port `127.0.0.1,1433` des Runners. Ohne diese Variable verwenden sie
+weiterhin Windows LocalDB. Der Datenbankname ist in beiden Fällen fest
+vorgegeben. Jeder Runner erhält seine eigene Datenbank.
 
 Die OpenIddict-Tests prüfen Discovery, Cookie-Konfiguration und die Ablehnung von
 unbekannten Clients, nicht registrierten Redirect-Adressen sowie fehlendem oder

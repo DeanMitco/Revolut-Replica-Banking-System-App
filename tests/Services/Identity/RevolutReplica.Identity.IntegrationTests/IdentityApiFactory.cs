@@ -12,7 +12,7 @@ namespace RevolutReplica.Identity.IntegrationTests
             {
                Dictionary<string, string?> testSettings = new Dictionary<string, string?>
                 {
-                    { "ConnectionStrings:identity_vault", "Server=(localdb)\\MSSQLLocalDB;Database=RevolutReplica.Identity.Tests;Integrated Security=True;TrustServerCertificate=True" }
+                    { "ConnectionStrings:identity_vault", IdentityTestDatabase.ConnectionString }
                 };
 
                 configuration.AddInMemoryCollection(testSettings);
