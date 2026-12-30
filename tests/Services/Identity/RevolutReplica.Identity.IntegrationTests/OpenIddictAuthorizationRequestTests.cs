@@ -86,13 +86,16 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         Assert.False(query.ContainsKey("code"));
     }
 
-    [Fact]
-    public async Task LoginReturnsToAuthorizationButDoesNotIssueCodeYet()
+    [Theory]
+    [InlineData(false, HttpStatusCode.NotImplemented)]
+    [InlineData(true, HttpStatusCode.Unauthorized)]
+    public async Task AuthorizationAfterLoginChecksWhetherAccountStillExists(
+        bool deleteAccountAfterLogin, HttpStatusCode expectedStatus)
     {
         await using var test = new IdentityTestSession();
         var email = test.NewEmail();
         const string password = "TestPassword123!";
-        await test.CreateUserAsync(email, password);
+        var user = await test.CreateUserAsync(email, password);
         var parameters = RequestParameters(clientId, RedirectUri);
         AddS256(parameters);
         var requestPath = QueryHelpers.AddQueryString("/connect/authorize", parameters);
@@ -118,8 +121,13 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         Assert.Equal(requestPath, login.Headers.Location?.OriginalString);
 
+        if (deleteAccountAfterLogin)
+        {
+            Assert.True((await test.Users.DeleteAsync(user)).Succeeded);
+        }
+
         using var resumed = await client.GetAsync(login.Headers.Location);
-        Assert.Equal(HttpStatusCode.NotImplemented, resumed.StatusCode);
+        Assert.Equal(expectedStatus, resumed.StatusCode);
         Assert.Null(resumed.Headers.Location);
     }
 
