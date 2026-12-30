@@ -36,6 +36,7 @@
             @Html.AntiForgeryToken()
             <input type="hidden" name="client_id" value="@Context.Request.Query["client_id"]" />
             <input type="hidden" name="request_uri" value="@Context.Request.Query["request_uri"]" />
+            <button type="submit" name="decision" value="allow">Erlauben</button>
             <button type="submit" name="decision" value="deny">Ablehnen</button>
         </form>
     </main>

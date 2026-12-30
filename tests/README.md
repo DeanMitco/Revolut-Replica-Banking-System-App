@@ -56,7 +56,8 @@ unbekannten Clients, nicht registrierten Redirect-Adressen sowie fehlendem oder
 unzulässigem PKCE. Sie legen dafür kurzlebige Clients ausschließlich in der
 Testdatenbank an. Weitere Integrationstests prüfen das Browser-Login, den
 Antiforgery-Schutz, das Cookie, Rückleitungen und die Kontosperre. Der
-vollständige Authorization-Code-Flow und die Token-Ausstellung fehlen noch.
+Authorization-Code-Flow wird einschließlich Consent, Token-Austausch, falschem
+PKCE, erneuter Code-Einlösung, Kontoänderungen und erneuter Anmeldung geprüft.
 
 - Unit-Tests prüfen fachliche Regeln und Anwendungsfälle ohne Netzwerk oder Datenbank.
 - Integrationstests prüfen APIs, Persistenz und Messaging mit den tatsächlichen

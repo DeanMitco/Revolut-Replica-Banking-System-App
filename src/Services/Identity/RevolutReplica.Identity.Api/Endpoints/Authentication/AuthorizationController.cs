@@ -1,7 +1,10 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using RevolutReplica.Identity.Api.Domain;
@@ -13,11 +16,14 @@ public class AuthorizationController : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IOpenIddictApplicationManager _applicationManager;
+    private readonly SignInManager<ApplicationUser> _signInManager;
 
-    public AuthorizationController(UserManager<ApplicationUser> userManager, IOpenIddictApplicationManager applicationManager)
+    public AuthorizationController(UserManager<ApplicationUser> userManager, IOpenIddictApplicationManager applicationManager,
+        SignInManager<ApplicationUser> signInManager)
     {
         _userManager = userManager;
         _applicationManager = applicationManager;
+        _signInManager = signInManager;
     }
 
     [HttpGet("~/connect/authorize")]
@@ -27,7 +33,7 @@ public class AuthorizationController : Controller
             ?? throw new InvalidOperationException("The OpenID Connect request is unavailable.");
 
         var authentication = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
-        if (!authentication.Succeeded || authentication.Principal is null)
+        if (!authentication.Succeeded || authentication.Principal is null || RequiresFreshLogin(request, authentication))
         {
             if (request.HasPromptValue(PromptValues.None))
             {
@@ -46,6 +52,11 @@ public class AuthorizationController : Controller
 
         ApplicationUser? user = await _userManager.GetUserAsync(authentication.Principal);
         if (user is null)
+        {
+            return Unauthorized();
+        }
+        if (await _signInManager.ValidateSecurityStampAsync(authentication.Principal) is null ||
+            !await _signInManager.CanSignInAsync(user) || await _userManager.IsLockedOutAsync(user))
         {
             return Unauthorized();
         }
@@ -84,13 +95,18 @@ public class AuthorizationController : Controller
         var request = HttpContext.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("The OpenID Connect request is unavailable.");
 
-        if (!authentication.Succeeded || authentication.Principal is null)
+        if (!authentication.Succeeded || authentication.Principal is null || RequiresFreshLogin(request, authentication))
         {
             return Unauthorized();
         }
 
         ApplicationUser? user = await _userManager.GetUserAsync(authentication.Principal);
         if (user is null)
+        {
+            return Unauthorized();
+        }
+        if (await _signInManager.ValidateSecurityStampAsync(authentication.Principal) is null ||
+            !await _signInManager.CanSignInAsync(user) || await _userManager.IsLockedOutAsync(user))
         {
             return Unauthorized();
         }
@@ -107,13 +123,54 @@ public class AuthorizationController : Controller
             return StatusCode(StatusCodes.Status501NotImplemented);
         }
 
-        if (decision != "deny")
+        if (request.HasPromptValue(PromptValues.None))
+        {
+            return Forbid(new AuthenticationProperties(new Dictionary<string, string?>
+            {
+                [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.ConsentRequired
+            }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+        if (decision != "deny" && decision != "allow")
         {
             return BadRequest();
         }
+
+        if (decision == "allow")
+        {
+            ClaimsIdentity identity = new(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
+            identity.SetClaim(Claims.Subject, await _userManager.GetUserIdAsync(user));
+            identity.SetScopes(request.GetScopes());
+            // This claim stays inside the encrypted code and has no token destination.
+            identity.SetClaim(TokenController.SecurityStampClaim, await _userManager.GetSecurityStampAsync(user));
+            if (authentication.Properties?.IssuedUtc is { } signedInAt)
+            {
+                identity.SetClaim(Claims.AuthenticationTime, signedInAt.ToUnixTimeSeconds());
+                identity.FindFirst(Claims.AuthenticationTime)!.SetDestinations(Destinations.IdentityToken);
+            }
+            return SignIn(new ClaimsPrincipal(identity), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
         return Forbid(new AuthenticationProperties(new Dictionary<string, string?>
         {
             [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.AccessDenied
         }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    private bool RequiresFreshLogin(OpenIddictRequest request, AuthenticateResult authentication)
+    {
+        var freshLogin = TempData.Peek("FreshLoginReturnUrl") as string;
+        var loginQuery = QueryHelpers.ParseQuery(
+            Uri.TryCreate(new Uri("https://localhost"), freshLogin, out var loginUri) ? loginUri.Query : null);
+        var loggedInForRequest = !string.IsNullOrEmpty(request.RequestUri)
+            && loginQuery.TryGetValue("client_id", out var clientId) && clientId == request.ClientId
+            && loginQuery.TryGetValue("request_uri", out var requestUri) && requestUri == request.RequestUri;
+        if ((request.HasPromptValue(PromptValues.Login) || request.MaxAge is 0) && !loggedInForRequest)
+        {
+            return true;
+        }
+
+        return request.MaxAge is > 0 &&
+            (authentication.Properties?.IssuedUtc is not { } signedInAt ||
+             (DateTimeOffset.UtcNow - signedInAt).TotalSeconds > request.MaxAge.Value);
     }
 }

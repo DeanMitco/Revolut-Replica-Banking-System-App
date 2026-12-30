@@ -177,8 +177,8 @@ Das Identity-Projekt besitzt ein `https`-Startprofil mit
 OpenID-Connect-Konfiguration unter
 `https://localhost:7001/.well-known/openid-configuration` erreichbar. Der Server
 ist für Authorization Code mit verpflichtendem PKCE und ausschließlich `S256`
-vorbereitet. Der interaktive Anmeldeablauf und die Token-Ausstellung sind noch
-nicht fertiggestellt.
+konfiguriert. Nach expliziter Zustimmung stellt der Server einen Code aus,
+den der Client bei `/connect/token` mit seinem PKCE-Verifier einlösen kann.
 
 Die OpenIddict-Entwicklungszertifikate werden nur in `Development` registriert.
 Andere Umgebungen benötigen gesondert konfigurierte Signier- und
@@ -215,10 +215,14 @@ an den registrierten Client zurückgegeben. Nach erfolgreicher Anmeldung zeigt
 der Identity-Service bei Clients mit expliziter Zustimmung den App-Namen und die
 angeforderten Berechtigungen an. Bei `prompt=none` erhält der Client in diesem
 Fall `consent_required`. Klickt der Benutzer auf **Ablehnen**, erhält der
-registrierte Client `access_denied`. Das Erlauben und die Code-Ausstellung
-folgen im nächsten Schritt.
+registrierte Client `access_denied`. **Erlauben** führt zur Ausgabe eines
+einmaligen Autorisierungscodes. Beim Token-Austausch werden Benutzerkonto,
+Kontosperre und Security Stamp erneut geprüft.
+Anfragen mit `prompt=login` oder `max_age=0` verlangen eine neue Anmeldung für
+diese Anfrage. Für `max_age` wird die ursprüngliche Cookie-Ausstellungszeit
+verwendet; das Cookie wird deshalb nicht gleitend verlängert.
 
-### Ablehnen im Browser ausprobieren
+### Anmeldung im Browser ausprobieren
 
 1. In Visual Studio `RevolutReplica.Identity.Api` als Startprojekt auswählen,
    das Profil **Consent-Browsertest** wählen und **F5** drücken.
@@ -228,9 +232,14 @@ folgen im nächsten Schritt.
    die `request_uri` für die jeweilige Anfrage automatisch.
 3. Mit einem lokalen Testbenutzer anmelden. Bei Bedarf vorher die erste
    Registrierungsanfrage in `Identity.http` mit eigenen Testdaten senden.
-4. Bei **Lokale Browser-Testapp** auf **Ablehnen** klicken. Die Testapp zeigt
-   die Bestätigung der Ablehnung an. Für einen neuen Durchlauf erneut
-   `/dev/consent` öffnen.
+4. Bei **Lokale Browser-Testapp** auf **Erlauben** klicken. Die Demo löst den
+   Code serverseitig ein und zeigt eine Erfolgsmeldung. **Ablehnen** zeigt die
+   Bestätigung der Ablehnung. Für einen neuen Durchlauf `/dev/consent` öffnen.
+
+Die Demo hält State und PKCE-Verifier für maximal zehn Minuten in einem durch
+ASP.NET Core Data Protection geschützten HttpOnly-Cookie. Eine vorhandene
+Demo-Clientregistrierung erhält beim Start die Berechtigung für den Token-Endpunkt.
+Token-Prüfung am Gateway und der geschützte KYC-Endpunkt folgen als nächste Schritte.
 
 Die OpenIddict-Integrationstests registrieren nur kurzlebige Test-Clients in der
 isolierten Testdatenbank und entfernen sie anschließend. Es existiert dadurch

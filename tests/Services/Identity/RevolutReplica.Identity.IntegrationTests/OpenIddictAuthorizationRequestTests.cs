@@ -1,9 +1,19 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using RevolutReplica.Identity.Api.Infrastructure;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -15,6 +25,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
     private const string RedirectUri = "http://127.0.0.1:49152/callback";
     private const string ClientDisplayName = "Banking & Test";
     private const string TestPassword = "TestPassword123!";
+    private const string CodeVerifier = "test-verifier-0123456789012345678901234567890123456789";
     private IdentityApiFactory factory = null!;
     private IServiceScope scope = null!;
     private IOpenIddictApplicationManager applications = null!;
@@ -143,6 +154,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
     [Theory]
     [InlineData(true, "deny", HttpStatusCode.Redirect)]
     [InlineData(false, "deny", HttpStatusCode.BadRequest)]
+    [InlineData(false, "allow", HttpStatusCode.BadRequest)]
     [InlineData(true, "other", HttpStatusCode.BadRequest)]
     public async Task ConsentFormRequiresTokenAndExplicitDenial(bool includeToken, string decision, HttpStatusCode status)
     {
@@ -191,12 +203,18 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         return location.PathAndQuery;
     }
 
-    private async Task<string> SignInForAuthorizationAsync(string email)
+    private async Task<string> SignInForAuthorizationAsync(string email, Dictionary<string, string?>? parameters = null)
     {
-        var parameters = RequestParameters(clientId, RedirectUri);
+        parameters ??= RequestParameters(clientId, RedirectUri);
         AddS256(parameters);
         var requestPath = await CacheRequestAsync(parameters);
 
+        await LoginAsync(email, requestPath);
+        return requestPath;
+    }
+
+    private async Task LoginAsync(string email, string requestPath)
+    {
         using var authorization = await client.GetAsync(requestPath);
         var loginLocation = Assert.IsType<Uri>(authorization.Headers.Location);
         using var loginPage = await client.GetAsync(loginLocation);
@@ -217,7 +235,251 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         using var login = await client.PostAsync("/account/login", form);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         Assert.Equal(requestPath, login.Headers.Location?.OriginalString);
-        return requestPath;
+    }
+
+    [Fact]
+    public async Task ConsentAllowsCodeExchangeOnceAndPreservesSubject()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, TestPassword);
+        var path = await SignInForAuthorizationAsync(email);
+        var code = await AllowAsync(path);
+
+        using var response = await ExchangeAsync(code);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var tokens = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Bearer", tokens.GetProperty("token_type").GetString());
+        Assert.NotEmpty(tokens.GetProperty("access_token").GetString()!);
+        Assert.True(tokens.GetProperty("expires_in").GetInt64() > 0);
+        var idToken = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(tokens.GetProperty("id_token").GetString());
+        Assert.Equal(user.Id, idToken.Subject);
+        Assert.Equal("https://localhost:7001/", idToken.Issuer);
+        Assert.Contains(clientId, idToken.Audiences);
+        Assert.DoesNotContain(idToken.Claims, claim => claim.Type == "identity_security_stamp");
+
+        using var replay = await ExchangeAsync(code);
+        Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        Assert.Equal("invalid_grant", (await replay.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+    }
+
+    [Theory]
+    [InlineData("code_verifier", "wrong-verifier-0123456789012345678901234567890123456789")]
+    [InlineData("code_verifier", "")]
+    [InlineData("redirect_uri", "http://127.0.0.1:49152/wrong")]
+    [InlineData("client_id", "unregistered-client")]
+    public async Task CodeExchangeRejectsInvalidProofOrBinding(string parameter, string value)
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, TestPassword);
+        var code = await AllowAsync(await SignInForAuthorizationAsync(email));
+
+        using var response = await ExchangeAsync(code, parameter, value);
+
+        Assert.Equal(parameter == "client_id" ? HttpStatusCode.Unauthorized : HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(error.TryGetProperty("error", out _));
+        Assert.False(error.TryGetProperty("access_token", out _));
+    }
+
+    [Theory]
+    [InlineData("deleted")]
+    [InlineData("locked")]
+    [InlineData("stamp")]
+    public async Task CodeExchangeRechecksAccountAfterCodeWasIssued(string change)
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, TestPassword);
+        var code = await AllowAsync(await SignInForAuthorizationAsync(email));
+        var result = change switch
+        {
+            "deleted" => await test.Users.DeleteAsync(user),
+            "locked" => await test.Users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(10)),
+            _ => await test.Users.UpdateSecurityStampAsync(user)
+        };
+        Assert.True(result.Succeeded);
+
+        using var response = await ExchangeAsync(code);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_grant", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task ConsentRechecksLockoutAfterFormWasDisplayed()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, TestPassword);
+        var path = await SignInForAuthorizationAsync(email);
+        var fields = await ConsentFieldsAsync(path);
+        Assert.True((await test.Users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(10))).Succeeded);
+        fields["decision"] = "allow";
+        using var body = new FormUrlEncodedContent(fields);
+
+        using var response = await client.PostAsync("/connect/authorize", body);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+    }
+
+    [Theory]
+    [InlineData("prompt", "login")]
+    [InlineData("max_age", "0")]
+    public async Task ReauthenticationRequestRequiresLoginAgainThenAllowsConsent(string parameter, string value)
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, TestPassword);
+        await SignInForAuthorizationAsync(email);
+        var parameters = RequestParameters(clientId, RedirectUri);
+        parameters[parameter] = value;
+        AddS256(parameters);
+        var path = await CacheRequestAsync(parameters);
+        await LoginAsync(email, path);
+
+        var code = await AllowAsync(path);
+        using var response = await ExchangeAsync(code);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var tokens = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var idToken = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(tokens.GetProperty("id_token").GetString());
+        Assert.Contains(idToken.Claims, claim => claim.Type == "auth_time");
+    }
+
+    [Fact]
+    public async Task MaxAgeRejectsOldSessionWithoutPromptingWhenPromptIsNone()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, TestPassword);
+        var signIn = scope.ServiceProvider.GetRequiredService<SignInManager<RevolutReplica.Identity.Api.Domain.ApplicationUser>>();
+        var principal = await signIn.CreateUserPrincipalAsync(user);
+        var cookie = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(IdentityConstants.ApplicationScheme);
+        var ticket = new AuthenticationTicket(principal, new AuthenticationProperties
+        {
+            IssuedUtc = DateTimeOffset.UtcNow.AddMinutes(-10),
+            ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(10)
+        }, IdentityConstants.ApplicationScheme);
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookie.Cookie.Name}={cookie.TicketDataFormat.Protect(ticket)}");
+        var parameters = RequestParameters(clientId, RedirectUri);
+        parameters["max_age"] = "60";
+        parameters["prompt"] = "none";
+        AddS256(parameters);
+
+        using var response = await client.GetAsync(await CacheRequestAsync(parameters));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = Assert.IsType<Uri>(response.Headers.Location);
+        Assert.Equal("login_required", QueryHelpers.ParseQuery(location.Query)["error"].ToString());
+    }
+
+    [Fact]
+    public async Task BrowserDemoCompletesLoginConsentAndRealTokenExchange()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, TestPassword);
+        WebApplicationFactory<Program>? demoFactory = null;
+        try
+        {
+            demoFactory = factory.WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
+                    new Dictionary<string, string?> { ["ConsentBrowserDemo"] = "true" }));
+                builder.ConfigureServices(services => services.AddHttpClient("ConsentBrowserDemo")
+                    .ConfigurePrimaryHttpMessageHandler(() => demoFactory!.Server.CreateHandler()));
+            });
+            using var browser = demoFactory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost:7001"), AllowAutoRedirect = false
+            });
+            using var start = await browser.GetAsync("/dev/consent");
+            Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+            using var cache = await browser.GetAsync(start.Headers.Location);
+            using var challenge = await browser.GetAsync(cache.Headers.Location);
+            using var loginPage = await browser.GetAsync(challenge.Headers.Location);
+            Assert.Equal(HttpStatusCode.OK, loginPage.StatusCode);
+            var token = Regex.Match(await loginPage.Content.ReadAsStringAsync(),
+                "<input\\b[^>]*name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
+            Assert.True(token.Success);
+            using var credentials = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Email"] = email, ["Password"] = TestPassword,
+                ["ReturnUrl"] = QueryHelpers.ParseQuery(challenge.Headers.Location!.Query)["ReturnUrl"].ToString(),
+                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token.Groups[1].Value)
+            });
+            using var login = await browser.PostAsync("/account/login", credentials);
+            using var consent = await browser.GetAsync(login.Headers.Location);
+            Assert.Equal(HttpStatusCode.OK, consent.StatusCode);
+            var fields = Regex.Matches(await consent.Content.ReadAsStringAsync(),
+                "<input\\b[^>]*name=\"([^\"]+)\"[^>]*value=\"([^\"]+)\"[^>]*>")
+                .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value));
+            fields["decision"] = "allow";
+            using var decision = new FormUrlEncodedContent(fields);
+            using var allowed = await browser.PostAsync("/connect/authorize", decision);
+            using var result = await browser.GetAsync(allowed.Headers.Location);
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            Assert.Contains("Anmeldung erfolgreich.", await result.Content.ReadAsStringAsync());
+            using var repeatedCallback = await browser.GetAsync(allowed.Headers.Location);
+            Assert.Equal(HttpStatusCode.BadRequest, repeatedCallback.StatusCode);
+        }
+        finally
+        {
+            if (demoFactory is not null)
+            {
+                using var cleanupScope = demoFactory.Services.CreateScope();
+                var manager = cleanupScope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+                var demo = await manager.FindByClientIdAsync("local-consent-browser");
+                if (demo is not null)
+                {
+                    await manager.DeleteAsync(demo);
+                }
+                await demoFactory.DisposeAsync();
+            }
+        }
+    }
+
+    private async Task<Dictionary<string, string>> ConsentFieldsAsync(string path)
+    {
+        using var page = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("name=\"decision\" value=\"allow\"", html);
+        return Regex.Matches(html, "<input\\b[^>]*name=\"([^\"]+)\"[^>]*value=\"([^\"]+)\"[^>]*>")
+            .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value));
+    }
+
+    private async Task<string> AllowAsync(string path)
+    {
+        var fields = await ConsentFieldsAsync(path);
+        fields["decision"] = "allow";
+        using var body = new FormUrlEncodedContent(fields);
+        using var response = await client.PostAsync("/connect/authorize", body);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = Assert.IsType<Uri>(response.Headers.Location);
+        Assert.Equal(RedirectUri, location.GetLeftPart(UriPartial.Path));
+        var query = QueryHelpers.ParseQuery(location.Query);
+        Assert.Equal("test-state", query["state"].ToString());
+        Assert.False(query.ContainsKey("error"));
+        Assert.False(string.IsNullOrEmpty(query["code"]));
+        return query["code"].ToString();
+    }
+
+    private async Task<HttpResponseMessage> ExchangeAsync(string code, string? parameter = null, string? value = null)
+    {
+        var parameters = new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code", ["code"] = code, ["client_id"] = clientId,
+            ["redirect_uri"] = RedirectUri, ["code_verifier"] = CodeVerifier
+        };
+        if (parameter is not null)
+        {
+            parameters[parameter] = value!;
+        }
+        using var body = new FormUrlEncodedContent(parameters);
+        return await client.PostAsync("/connect/token", body);
     }
 
     [Theory]
@@ -274,7 +536,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
 
     private static void AddS256(Dictionary<string, string?> parameters)
     {
-        parameters["code_challenge"] = new string('A', 43);
+        parameters["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(CodeVerifier)));
         parameters["code_challenge_method"] = "S256";
     }
 

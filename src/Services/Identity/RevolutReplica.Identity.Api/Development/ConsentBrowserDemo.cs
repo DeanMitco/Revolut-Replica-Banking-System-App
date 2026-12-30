@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -12,12 +14,14 @@ internal static class ConsentBrowserDemo
     private const string CallbackPath = "/dev/consent/result";
     private const string CallbackUri = "https://localhost:7001" + CallbackPath;
     private const string StateCookie = "__Secure-ConsentDemoState";
+    private sealed record LoginAttempt(string State, string Verifier, DateTimeOffset ExpiresAt);
 
     public static async Task MapAsync(WebApplication app)
     {
         await using var scope = app.Services.CreateAsyncScope();
         var clients = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-        if (await clients.FindByClientIdAsync(ClientId) is null)
+        var application = await clients.FindByClientIdAsync(ClientId);
+        if (application is null)
         {
             await clients.CreateAsync(new OpenIddictApplicationDescriptor
             {
@@ -26,16 +30,25 @@ internal static class ConsentBrowserDemo
                 ClientType = ClientTypes.Public,
                 ConsentType = ConsentTypes.Explicit,
                 RedirectUris = { new Uri(CallbackUri) },
-                Permissions = { Permissions.Endpoints.Authorization, Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code }
+                Permissions = { Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code }
             });
         }
+        else if (!await clients.HasPermissionAsync(application, Permissions.Endpoints.Token))
+        {
+            var descriptor = new OpenIddictApplicationDescriptor();
+            await clients.PopulateAsync(descriptor, application);
+            descriptor.Permissions.Add(Permissions.Endpoints.Token);
+            await clients.UpdateAsync(application, descriptor);
+        }
 
+        var protector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("ConsentBrowserDemo.LoginAttempt.v1");
         app.MapGet("/dev/consent", (HttpContext context) =>
         {
             var state = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
             var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
             context.Response.Headers.CacheControl = "no-store";
-            context.Response.Cookies.Append(StateCookie, state, new CookieOptions
+            var attempt = new LoginAttempt(state, verifier, DateTimeOffset.UtcNow.AddMinutes(10));
+            context.Response.Cookies.Append(StateCookie, protector.Protect(JsonSerializer.Serialize(attempt)), new CookieOptions
             {
                 Path = CallbackPath, HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax,
                 MaxAge = TimeSpan.FromMinutes(10)
@@ -48,19 +61,49 @@ internal static class ConsentBrowserDemo
             }));
         });
 
-        app.MapGet(CallbackPath, (HttpContext context) =>
+        app.MapGet(CallbackPath, async (HttpContext context, IHttpClientFactory httpClients) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            var state = context.Request.Cookies[StateCookie];
-            if (string.IsNullOrEmpty(state) || context.Request.Query["state"] != state)
+            LoginAttempt? attempt = null;
+            if (context.Request.Cookies.TryGetValue(StateCookie, out var cookie))
+            {
+                try
+                {
+                    attempt = JsonSerializer.Deserialize<LoginAttempt>(protector.Unprotect(cookie));
+                }
+                catch (CryptographicException) { }
+                catch (JsonException) { }
+            }
+            context.Response.Cookies.Delete(StateCookie, new CookieOptions { Path = CallbackPath, Secure = true });
+            if (attempt is null || attempt.ExpiresAt < DateTimeOffset.UtcNow || context.Request.Query["state"] != attempt.State)
             {
                 return Results.BadRequest("Starte den Browsertest erneut unter /dev/consent.");
             }
-
-            context.Response.Cookies.Delete(StateCookie, new CookieOptions { Path = CallbackPath, Secure = true });
-            return context.Request.Query["error"] == Errors.AccessDenied
-                ? Results.Text("Du hast den Zugriff für die lokale Testapp abgelehnt.")
-                : Results.BadRequest("Für diesen Browsertest wird eine Ablehnung erwartet.");
+            if (context.Request.Query["error"] == Errors.AccessDenied)
+            {
+                return Results.Text("Du hast den Zugriff für die lokale Testapp abgelehnt.");
+            }
+            if (context.Request.Query.ContainsKey("error") || string.IsNullOrEmpty(context.Request.Query["code"]))
+            {
+                return Results.BadRequest("Die Anmeldung wurde nicht abgeschlossen.");
+            }
+            using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = GrantTypes.AuthorizationCode, ["code"] = context.Request.Query["code"].ToString(),
+                ["client_id"] = ClientId, ["redirect_uri"] = CallbackUri, ["code_verifier"] = attempt.Verifier
+            });
+            using var httpClient = httpClients.CreateClient("ConsentBrowserDemo");
+            using var response = await httpClient.PostAsync("/connect/token", body, context.RequestAborted);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Results.BadRequest("Der Code konnte nicht eingelöst werden. Starte die Anmeldung erneut.");
+            }
+            var tokens = await response.Content.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+            if (!tokens.TryGetProperty("access_token", out var accessToken) || string.IsNullOrEmpty(accessToken.GetString()))
+            {
+                return Results.BadRequest("Die Token-Antwort war unvollständig.");
+            }
+            return Results.Text("Anmeldung erfolgreich. Der Autorisierungscode wurde mit PKCE gegen ein Access-Token eingetauscht.");
         });
     }
 }

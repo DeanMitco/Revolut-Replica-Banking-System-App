@@ -71,6 +71,7 @@ namespace RevolutReplica.Identity.Api.Pages.Account
 
             if (!string.IsNullOrEmpty(ReturnUrl))
             {
+                TempData["FreshLoginReturnUrl"] = ReturnUrl;
                 return LocalRedirect(ReturnUrl);
             }
 
