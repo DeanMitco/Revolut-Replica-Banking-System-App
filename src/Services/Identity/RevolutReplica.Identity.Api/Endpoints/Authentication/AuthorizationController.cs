@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using RevolutReplica.Identity.Api.Domain;
+using RevolutReplica.Identity.Api.Endpoints.Kyc;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace RevolutReplica.Identity.Api.Endpoints.Authentication;
@@ -140,6 +141,7 @@ public class AuthorizationController : Controller
             ClaimsIdentity identity = new(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
             identity.SetClaim(Claims.Subject, await _userManager.GetUserIdAsync(user));
             identity.SetScopes(request.GetScopes());
+            identity.SetResources(KycController.Audience);
             // This claim stays inside the encrypted code and has no token destination.
             identity.SetClaim(TokenController.SecurityStampClaim, await _userManager.GetSecurityStampAsync(user));
             if (authentication.Properties?.IssuedUtc is { } signedInAt)

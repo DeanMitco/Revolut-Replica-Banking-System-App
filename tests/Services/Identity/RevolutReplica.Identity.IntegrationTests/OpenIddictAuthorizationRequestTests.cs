@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -16,6 +17,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using RevolutReplica.Identity.Api.Infrastructure;
+using RevolutReplica.Identity.Api.Domain;
+using RevolutReplica.Identity.Api.Endpoints.Kyc;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace RevolutReplica.Identity.IntegrationTests;
@@ -54,6 +57,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         descriptor.Permissions.Add(Permissions.Endpoints.Token);
         descriptor.Permissions.Add(Permissions.GrantTypes.AuthorizationCode);
         descriptor.Permissions.Add(Permissions.ResponseTypes.Code);
+        descriptor.Permissions.Add(Permissions.Prefixes.Scope + KycController.ReadScope);
         registeredApplication = await applications.CreateAsync(descriptor);
 
         client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -422,6 +426,7 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
             using var result = await browser.GetAsync(allowed.Headers.Location);
             Assert.Equal(HttpStatusCode.OK, result.StatusCode);
             Assert.Contains("Anmeldung erfolgreich.", await result.Content.ReadAsStringAsync());
+            Assert.Contains("KYC-Status ist Pending", await result.Content.ReadAsStringAsync());
             using var repeatedCallback = await browser.GetAsync(allowed.Headers.Location);
             Assert.Equal(HttpStatusCode.BadRequest, repeatedCallback.StatusCode);
         }
@@ -449,6 +454,103 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
         Assert.Contains("name=\"decision\" value=\"allow\"", html);
         return Regex.Matches(html, "<input\\b[^>]*name=\"([^\"]+)\"[^>]*value=\"([^\"]+)\"[^>]*>")
             .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value));
+    }
+
+    [Fact]
+    public async Task KycReturnsOnlyTokenOwnersCurrentStatus()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, TestPassword);
+        var otherUser = await test.CreateUserAsync(test.NewEmail(), TestPassword);
+        otherUser.KycStatus = KycStatus.Rejected;
+        Assert.True((await test.Users.UpdateAsync(otherUser)).Succeeded);
+        var parameters = RequestParameters(clientId, RedirectUri);
+        parameters["scope"] = "openid kyc.read";
+        var path = await SignInForAuthorizationAsync(email, parameters);
+        using var consent = await client.GetAsync(path);
+        Assert.Contains("Die App möchte deinen aktuellen KYC-Status lesen.", WebUtility.HtmlDecode(await consent.Content.ReadAsStringAsync()));
+        using var exchange = await ExchangeAsync(await AllowAsync(path));
+        Assert.Equal(HttpStatusCode.OK, exchange.StatusCode);
+        var tokens = await exchange.Content.ReadFromJsonAsync<JsonElement>();
+        var token = tokens.GetProperty("access_token").GetString()!;
+        using var first = await GetKycAsync(token, "?userId=" + otherUser.Id);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal("Pending", (await first.Content.ReadFromJsonAsync<KycStatusResponse>())!.Status);
+        Assert.True(first.Headers.CacheControl?.NoStore);
+
+        user.KycStatus = KycStatus.Approved;
+        Assert.True((await test.Users.UpdateAsync(user)).Succeeded);
+        using var updated = await GetKycAsync(token);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal("Approved", (await updated.Content.ReadFromJsonAsync<KycStatusResponse>())!.Status);
+        Assert.True((await test.Users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(10))).Succeeded);
+        using var locked = await GetKycAsync(token);
+        Assert.Equal(HttpStatusCode.Forbidden, locked.StatusCode);
+        Assert.True((await test.Users.DeleteAsync(user)).Succeeded);
+        using var deleted = await GetKycAsync(token);
+        Assert.Equal(HttpStatusCode.Unauthorized, deleted.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("invalid-token")]
+    public async Task KycRequiresValidBearerToken(string? token)
+    {
+        using var response = await GetKycAsync(token);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+    }
+
+    [Fact]
+    public async Task KycRejectsBrowserCookieIdTokenAndMissingScope()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, TestPassword);
+        var code = await AllowAsync(await SignInForAuthorizationAsync(email));
+        using var cookieOnly = await client.GetAsync("/api/v1/kyc/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, cookieOnly.StatusCode);
+        using var exchange = await ExchangeAsync(code);
+        var tokens = await exchange.Content.ReadFromJsonAsync<JsonElement>();
+        using var idToken = await GetKycAsync(tokens.GetProperty("id_token").GetString()!);
+        Assert.Equal(HttpStatusCode.Unauthorized, idToken.StatusCode);
+        using var noScope = await GetKycAsync(tokens.GetProperty("access_token").GetString()!);
+        Assert.Equal(HttpStatusCode.Forbidden, noScope.StatusCode);
+    }
+
+    [Fact]
+    public async Task KycRejectsAccessTokenAfterAuthorizationCodeReplay()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        await test.CreateUserAsync(email, TestPassword);
+        var parameters = RequestParameters(clientId, RedirectUri);
+        parameters["scope"] = "openid kyc.read";
+        var code = await AllowAsync(await SignInForAuthorizationAsync(email, parameters));
+        using var exchange = await ExchangeAsync(code);
+        var tokens = await exchange.Content.ReadFromJsonAsync<JsonElement>();
+        var token = tokens.GetProperty("access_token").GetString()!;
+        using var valid = await GetKycAsync(token);
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        using var replay = await ExchangeAsync(code);
+        Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        using var revoked = await GetKycAsync(token);
+        Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> GetKycAsync(string? token, string query = "")
+    {
+        using var api = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost:7001"), AllowAutoRedirect = false
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/kyc/me" + query);
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+        return await api.SendAsync(request);
     }
 
     private async Task<string> AllowAsync(string path)

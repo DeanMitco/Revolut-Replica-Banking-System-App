@@ -1,0 +1,16 @@
+**
+!global.json
+!src/
+!src/Directory.Build.props
+!src/Services/
+!src/Services/Identity/
+!src/Services/Identity/RevolutReplica.Identity.Api/
+!src/Services/Identity/RevolutReplica.Identity.Api/**
+**/bin
+**/obj
+**/*.user
+**/*.pfx
+**/*.pem
+**/*.key
+**/*.env
+**/appsettings.*.json

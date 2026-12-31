@@ -1,0 +1,48 @@
+services:
+  identity-migrate:
+    image: revolutreplica-identity:local
+    build:
+      context: .
+      dockerfile: src/Services/Identity/RevolutReplica.Identity.Api/Dockerfile
+    command: ["--migrate=true"]
+    environment:
+      ConnectionStrings__identity_vault: "Server=sqlserver;Database=RevolutReplica.Identity;User ID=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    restart: "no"
+
+  identity:
+    image: revolutreplica-identity:local
+    build:
+      context: .
+      dockerfile: src/Services/Identity/RevolutReplica.Identity.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: "http://+:8080;https://+:8443"
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /certificates/localhost.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: "${IDENTITY_CERTIFICATE_PASSWORD:?Set IDENTITY_CERTIFICATE_PASSWORD}"
+      ConnectionStrings__identity_vault: "Server=sqlserver;Database=RevolutReplica.Identity;User ID=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      OpenIddict__Issuer: https://localhost:7001/
+      OpenIddict__SigningCertificatePath: /certificates/localhost.pfx
+      OpenIddict__EncryptionCertificatePath: /certificates/localhost.pfx
+      OpenIddict__CertificatePassword: "${IDENTITY_CERTIFICATE_PASSWORD:?Set IDENTITY_CERTIFICATE_PASSWORD}"
+      DataProtection__KeyPath: /app/keys
+    ports:
+      - "127.0.0.1:7001:8443"
+    volumes:
+      - ./.local/identity:/certificates:ro
+      - identity-keys:/app/keys
+    depends_on:
+      identity-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "dotnet", "RevolutReplica.Identity.Api.dll", "--healthcheck"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  identity-keys:

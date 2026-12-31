@@ -44,3 +44,6 @@ jobs:
 
       - name: Run backend tests
         run: dotnet test solutions/Backend.slnf --configuration Release --no-build
+
+      - name: Build Identity container image
+        run: docker build --file src/Services/Identity/RevolutReplica.Identity.Api/Dockerfile --tag revolutreplica-identity:ci .

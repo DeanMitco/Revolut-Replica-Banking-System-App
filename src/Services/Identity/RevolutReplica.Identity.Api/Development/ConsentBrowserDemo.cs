@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
+using System.Net.Http.Headers;
+using RevolutReplica.Identity.Api.Endpoints.Kyc;
 using Microsoft.AspNetCore.WebUtilities;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -30,14 +32,17 @@ internal static class ConsentBrowserDemo
                 ClientType = ClientTypes.Public,
                 ConsentType = ConsentTypes.Explicit,
                 RedirectUris = { new Uri(CallbackUri) },
-                Permissions = { Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code }
+                Permissions = { Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.GrantTypes.AuthorizationCode,
+                    Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + KycController.ReadScope }
             });
         }
-        else if (!await clients.HasPermissionAsync(application, Permissions.Endpoints.Token))
+        else if (!await clients.HasPermissionAsync(application, Permissions.Endpoints.Token) ||
+                 !await clients.HasPermissionAsync(application, Permissions.Prefixes.Scope + KycController.ReadScope))
         {
             var descriptor = new OpenIddictApplicationDescriptor();
             await clients.PopulateAsync(descriptor, application);
             descriptor.Permissions.Add(Permissions.Endpoints.Token);
+            descriptor.Permissions.Add(Permissions.Prefixes.Scope + KycController.ReadScope);
             await clients.UpdateAsync(application, descriptor);
         }
 
@@ -56,7 +61,7 @@ internal static class ConsentBrowserDemo
             return Results.Redirect(QueryHelpers.AddQueryString("/connect/authorize", new Dictionary<string, string?>
             {
                 ["client_id"] = ClientId, ["redirect_uri"] = CallbackUri, ["response_type"] = "code",
-                ["scope"] = Scopes.OpenId, ["state"] = state, ["code_challenge_method"] = CodeChallengeMethods.Sha256,
+                ["scope"] = Scopes.OpenId + " " + KycController.ReadScope, ["state"] = state, ["code_challenge_method"] = CodeChallengeMethods.Sha256,
                 ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
             }));
         });
@@ -103,7 +108,15 @@ internal static class ConsentBrowserDemo
             {
                 return Results.BadRequest("Die Token-Antwort war unvollständig.");
             }
-            return Results.Text("Anmeldung erfolgreich. Der Autorisierungscode wurde mit PKCE gegen ein Access-Token eingetauscht.");
+            using var kycRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/kyc/me");
+            kycRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken.GetString());
+            using var kycResponse = await httpClient.SendAsync(kycRequest, context.RequestAborted);
+            if (!kycResponse.IsSuccessStatusCode)
+            {
+                return Results.BadRequest("Der geschützte KYC-Status konnte nicht abgerufen werden.");
+            }
+            var kyc = await kycResponse.Content.ReadFromJsonAsync<KycStatusResponse>(context.RequestAborted);
+            return Results.Text($"Anmeldung erfolgreich. Dein KYC-Status ist {kyc?.Status}.");
         });
     }
 }

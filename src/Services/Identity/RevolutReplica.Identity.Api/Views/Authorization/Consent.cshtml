@@ -1,5 +1,6 @@
 @model RevolutReplica.Identity.Api.Endpoints.Authentication.ConsentViewModel
 @using static OpenIddict.Abstractions.OpenIddictConstants
+@using RevolutReplica.Identity.Api.Endpoints.Kyc
 
 <!DOCTYPE html>
 <html lang="de">
@@ -23,7 +24,12 @@
             <ul>
                 @foreach (var scope in Model.Scopes)
                 {
-                    <li>@(scope == Scopes.OpenId ? "Die App möchte dich anhand deiner Benutzer-ID erkennen." : scope)</li>
+                    <li>@(scope switch
+                    {
+                        Scopes.OpenId => "Die App möchte dich anhand deiner Benutzer-ID erkennen.",
+                        KycController.ReadScope => "Die App möchte deinen aktuellen KYC-Status lesen.",
+                        _ => scope
+                    })</li>
                 }
             </ul>
 

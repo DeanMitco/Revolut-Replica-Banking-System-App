@@ -4,10 +4,37 @@ using RevolutReplica.Identity.Api.Infrastructure;
 using RevolutReplica.Identity.Api.Domain;
 using RevolutReplica.Identity.Api.Development;
 using OpenIddict.Abstractions;
+using RevolutReplica.Identity.Api.Endpoints.Kyc;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+
+if (args.Contains("--healthcheck"))
+{
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+    try
+    {
+        using var response = await client.GetAsync("http://localhost:8080/health/ready");
+        Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1;
+    }
+    catch (HttpRequestException) { Environment.ExitCode = 1; }
+    catch (TaskCanceledException) { Environment.ExitCode = 1; }
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddHealthChecks();
+if (builder.Configuration.GetValue<bool>("migrate"))
+{
+    var options = new DbContextOptionsBuilder<IdentityAppDbContext>()
+        .UseSqlServer(builder.Configuration.GetConnectionString("identity_vault"))
+        .UseOpenIddict().Options;
+    await using var database = new IdentityAppDbContext(options);
+    await database.Database.MigrateAsync();
+    return;
+}
+
+builder.Services.AddHealthChecks().AddCheck<IdentityDatabaseHealthCheck>("identity-database", tags: ["ready"]);
 builder.Services.AddDbContext<IdentityAppDbContext>(options =>
 {
     options.UseSqlServer(builder.Configuration.GetConnectionString("identity_vault"));
@@ -28,6 +55,14 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 builder.Services.AddControllersWithViews();
 builder.Services.AddRazorPages();
+if (builder.Configuration["DataProtection:KeyPath"] is { Length: > 0 } keyPath)
+{
+    var certificate = X509CertificateLoader.LoadPkcs12FromFile(
+        builder.Configuration["OpenIddict:EncryptionCertificatePath"]!,
+        builder.Configuration["OpenIddict:CertificatePassword"], X509KeyStorageFlags.EphemeralKeySet);
+    builder.Services.AddDataProtection().SetApplicationName("RevolutReplica.Identity")
+        .PersistKeysToFileSystem(new DirectoryInfo(keyPath)).ProtectKeysWithCertificate(certificate);
+}
 builder.Services.AddHttpClient("ConsentBrowserDemo", client =>
 {
     client.BaseAddress = new Uri("https://localhost:7001");
@@ -45,11 +80,31 @@ builder.Services.AddOpenIddict()
         options.Configure(server => server.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain));
         options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
         options.EnableAuthorizationRequestCaching();
-        if (builder.Environment.IsDevelopment())
+        options.RegisterScopes(KycController.ReadScope);
+        if (builder.Configuration["OpenIddict:Issuer"] is { Length: > 0 } issuer)
+        {
+            options.SetIssuer(issuer);
+        }
+        if (builder.Configuration["OpenIddict:SigningCertificatePath"] is { Length: > 0 } signingCertificatePath)
+        {
+            var password = builder.Configuration["OpenIddict:CertificatePassword"];
+            options.AddSigningCertificate(X509CertificateLoader.LoadPkcs12FromFile(
+                signingCertificatePath, password, X509KeyStorageFlags.EphemeralKeySet));
+            options.AddEncryptionCertificate(X509CertificateLoader.LoadPkcs12FromFile(
+                builder.Configuration["OpenIddict:EncryptionCertificatePath"]!, password, X509KeyStorageFlags.EphemeralKeySet));
+        }
+        else if (builder.Environment.IsDevelopment())
         {
             options.AddDevelopmentSigningCertificate();
             options.AddDevelopmentEncryptionCertificate();
         }
+    })
+    .AddValidation(options =>
+    {
+        options.UseLocalServer();
+        options.UseAspNetCore();
+        options.AddAudiences(KycController.Audience);
+        options.EnableTokenEntryValidation();
     });
 
 var app = builder.Build();
@@ -58,8 +113,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 
-// Liveness only; database and broker readiness are added with their integrations.
-app.MapHealthChecks("/health/public");
+app.MapHealthChecks("/health/public", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapControllers();
 app.MapRazorPages();
 if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("ConsentBrowserDemo"))

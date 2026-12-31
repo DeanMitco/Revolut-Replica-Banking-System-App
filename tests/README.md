@@ -58,6 +58,11 @@ Testdatenbank an. Weitere Integrationstests prüfen das Browser-Login, den
 Antiforgery-Schutz, das Cookie, Rückleitungen und die Kontosperre. Der
 Authorization-Code-Flow wird einschließlich Consent, Token-Austausch, falschem
 PKCE, erneuter Code-Einlösung, Kontoänderungen und erneuter Anmeldung geprüft.
+Der KYC-Endpunkt wird mit echten, im Testablauf ausgestellten Access-Tokens
+geprüft. Die Tests decken den aktuellen Status des Tokeninhabers, fehlenden Scope,
+ungültige Tokens, Browser-Cookies, ID-Tokens, Kontosperren und gelöschte Benutzer
+ab. Nach einer erneuten Code-Einlösung wird auch das widerrufene Access-Token
+abgewiesen.
 
 - Unit-Tests prüfen fachliche Regeln und Anwendungsfälle ohne Netzwerk oder Datenbank.
 - Integrationstests prüfen APIs, Persistenz und Messaging mit den tatsächlichen

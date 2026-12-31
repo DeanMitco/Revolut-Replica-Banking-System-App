@@ -141,7 +141,8 @@ Invoke-RestMethod http://localhost:5000/health/public
 ```
 
 Alle Hosts haben den Endpunkt `/health/public` mit der Antwort `Healthy`.
-Er prüft aktuell weder SQL Server noch RabbitMQ. Die HTTP-Profile binden für die
+Identity hat zusätzlich `/health/ready` mit einer SQL-Verbindungsprüfung.
+Die HTTP-Profile binden für die
 lokale Entwicklung an localhost. Authentifizierung und TLS-Konfiguration gehören
 zur weiteren Implementierung.
 
@@ -239,7 +240,60 @@ verwendet; das Cookie wird deshalb nicht gleitend verlängert.
 Die Demo hält State und PKCE-Verifier für maximal zehn Minuten in einem durch
 ASP.NET Core Data Protection geschützten HttpOnly-Cookie. Eine vorhandene
 Demo-Clientregistrierung erhält beim Start die Berechtigung für den Token-Endpunkt.
-Token-Prüfung am Gateway und der geschützte KYC-Endpunkt folgen als nächste Schritte.
+Die Demo ruft anschließend mit dem Access-Token den eigenen KYC-Status ab und
+zeigt ihn an. Die Token-Prüfung am Gateway folgt als nächster Schritt.
+
+## Geschützter KYC-Endpunkt
+
+`GET https://localhost:7001/api/v1/kyc/me` erwartet ein Bearer-Access-Token
+für die Audience `identity-api` mit dem Scope `kyc.read`. Der Identity-Service
+prüft das Token über OpenIddict einschließlich seines Datenbankeintrags.
+Der Benutzer wird anhand des `sub`-Claims geladen; der KYC-Status kommt aktuell
+aus der Datenbank. Die Antwort lautet beispielsweise `{"status":"Pending"}`.
+
+Ein fehlendes oder ungültiges Token führt zu HTTP 401. Fehlender Scope und
+gesperrte Konten führen zu HTTP 403. Der Endpunkt akzeptiert ausschließlich
+Bearer-Tokens. Eine Anmeldung per Browser-Cookie genügt für den API-Zugriff nicht.
+
+## Identity lokal mit Docker starten
+
+Voraussetzung ist eine laufende Docker-Engine mit Linux-Containern. Die vorhandene
+`.env` um `IDENTITY_CERTIFICATE_PASSWORD` mit einem eigenen Passwort ergänzen.
+Anschließend das HTTPS-Entwicklungszertifikat in das ignorierte lokale Verzeichnis
+exportieren; für den Platzhalter dasselbe Passwort wie in `.env` einsetzen:
+
+```powershell
+New-Item -ItemType Directory -Force .local/identity
+dotnet dev-certs https -ep .local/identity/localhost.pfx -p "<IDENTITY_CERTIFICATE_PASSWORD>"
+docker compose -f docker-compose.yml -f docker-compose.identity.yml up --build -d identity
+docker compose -f docker-compose.yml -f docker-compose.identity.yml ps
+Invoke-RestMethod https://localhost:7001/health/ready
+```
+
+Port 7001 muss für den Container frei sein. Eine vorher gestartete Identity-Instanz
+aus Visual Studio beenden. Bei fehlender lokaler Vertrauensstellung kann das
+Zertifikat über `dotnet dev-certs https --trust` eingerichtet werden.
+
+Compose startet SQL Server, führt die EF-Migrationen mit dem einmaligen Dienst
+`identity-migrate` aus und startet danach Identity. Der Webprozess läuft als
+Nicht-Root-Benutzer. `/health/public` prüft den Prozess, `/health/ready` zusätzlich
+die Datenbank. Zertifikat und private Schlüssel werden von außen eingebunden;
+Data-Protection-Schlüssel liegen verschlüsselt im Volume `identity-keys`.
+Bei späteren Schemaänderungen vor dem Neustart explizit migrieren:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.identity.yml build identity
+docker compose -f docker-compose.yml -f docker-compose.identity.yml run --rm identity-migrate
+docker compose -f docker-compose.yml -f docker-compose.identity.yml up -d identity
+```
+
+Diese Compose-Konfiguration ist für den lokalen Container-Test vorgesehen.
+Sie verwendet den vorhandenen SQL-Administrator und ein localhost-Zertifikat
+für HTTPS sowie OpenIddict. Für das Homelab eigene Datenbankzugänge für Anwendung
+und Migrationen, passende Zertifikate, öffentliche Issuer-/Redirect-Adressen
+und Backups konfigurieren. Die Browser-Demo ist an die Entwicklungsumgebung
+gebunden und wird im Container mit `Production` nicht bereitgestellt.
+Die CI baut das Identity-Image nach erfolgreichem Backend-Testlauf.
 
 Die OpenIddict-Integrationstests registrieren nur kurzlebige Test-Clients in der
 isolierten Testdatenbank und entfernen sie anschließend. Es existiert dadurch
