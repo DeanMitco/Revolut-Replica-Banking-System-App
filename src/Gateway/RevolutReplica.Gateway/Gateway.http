@@ -1,7 +1,14 @@
-@GatewayAddress = http://localhost:5000
+@GatewayAddress = https://localhost:7000
 
 ### Gateway health
 GET {{GatewayAddress}}/health/public
+
+### KYC without an access token (expected: 401 Unauthorized)
+GET {{GatewayAddress}}/api/v1/kyc/me
+
+### KYC with kyc.read (supply KycAccessToken in your private HTTP client environment)
+GET {{GatewayAddress}}/api/v1/kyc/me
+Authorization: Bearer {{KycAccessToken}}
 
 ### Registration validation (expected: 400 Bad Request)
 POST {{GatewayAddress}}/api/v1/auth/register

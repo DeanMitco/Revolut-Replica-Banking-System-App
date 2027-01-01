@@ -100,12 +100,12 @@ zeigt, wo neue Klassen hingehören. Neue Tests folgen den Regeln in
 ## Aktueller Funktionsumfang
 
 Die Backend-Projekte sind startbare Hosts mit `/health/public`. Der Identity-Service
-unterstützt die Registrierung und die Prüfung von Zugangsdaten. Das YARP-Gateway
-leitet diese beiden öffentlichen Endpunkte lokal an den Identity-Service weiter.
-Die MAUI-App enthält die bestehende Beispielseite. Ein JWT wird noch nicht
-ausgestellt; Gateway-Authentifizierung, ein geschützter KYC-Endpunkt,
-Ledger-Buchungen, FX-Simulation, Messaging, Fraud-Erkennung und SignalR sind
-noch umzusetzen.
+unterstützt Registrierung, Browser-Anmeldung und die Ausgabe von Access-Tokens
+über Authorization Code mit PKCE. Das YARP-Gateway leitet Registrierung und Login
+an Identity weiter. Für `GET /api/v1/kyc/me` validiert es das Bearer-Token über
+Introspection und verlangt den Scope `kyc.read`. Identity liefert den aktuellen
+KYC-Status des Tokeninhabers. Die MAUI-App enthält die bestehende Beispielseite.
+Geplant sind Ledger-Buchungen, FX-Simulation, Messaging, Fraud-Erkennung und SignalR.
 
 Die Solution-Struktur bereitet diese Entwicklung vor; die fachlichen Regeln und
 Service-Grenzen sind in [ARCHITECTURE.md](docs/ARCHITECTURE.md) festgehalten.

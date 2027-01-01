@@ -17,8 +17,7 @@ flowchart LR
 ```
 
 Das Diagramm zeigt die vorgesehenen Kommunikationsgrenzen. Das Gateway leitet
-bereits Registrierung und Login an Identity weiter; die übrigen Routen und
-Service-Aufrufe sind noch nicht implementiert. RabbitMQ wird bei der Umsetzung
+Registrierung, Login und die geschützte KYC-Abfrage an Identity weiter. RabbitMQ wird bei der Umsetzung
 der Ereignisse ergänzt. Jeder Service besitzt seine eigene SQL-Datenbank.
 
 ## Zuständigkeiten
@@ -26,8 +25,8 @@ der Ereignisse ergänzt. Jeder Service besitzt seine eigene SQL-Datenbank.
 | Projekt | Verantwortung |
 | --- | --- |
 | `RevolutReplica.Client` | Native MAUI-Oberfläche und Navigation; künftig MVVM und API-Clients |
-| `RevolutReplica.Gateway` | Routing mit YARP; künftig Zugangsprüfung und Rate Limiting |
-| `RevolutReplica.Identity.Api` | Künftig Benutzer, Authentifizierung, Rollen und KYC |
+| `RevolutReplica.Gateway` | YARP-Routing und Zugangsprüfung für KYC über Token-Introspection. Rate Limiting ist geplant. |
+| `RevolutReplica.Identity.Api` | Benutzer, Authentifizierung, Token-Ausgabe und KYC-Status. Fachliche Rollen sind geplant. |
 | `RevolutReplica.Accounts.Api` | Künftig Konten, IBAN, Ledger und atomare Transfers |
 | `RevolutReplica.Fx.Api` | Künftig simulierte Wechselkurse und Währungsumrechnung |
 | `RevolutReplica.FraudAudit.Api` | Künftig Fraud-Regeln und unveränderliche Audit-Einträge |

@@ -142,34 +142,32 @@ Invoke-RestMethod http://localhost:5000/health/public
 
 Alle Hosts haben den Endpunkt `/health/public` mit der Antwort `Healthy`.
 Identity hat zusätzlich `/health/ready` mit einer SQL-Verbindungsprüfung.
-Die HTTP-Profile binden für die
-lokale Entwicklung an localhost. Authentifizierung und TLS-Konfiguration gehören
-zur weiteren Implementierung.
 
-## Registrierung und Login über das Gateway
+## Registrierung, Login und KYC über das Gateway
 
-Das Gateway leitet momentan zwei öffentliche `POST`-Routen an Identity weiter:
+Für Gateway und Identity in Visual Studio jeweils das Startprofil `https` verwenden.
+Das Gateway lauscht auf `https://localhost:7000` und leitet die folgenden Anfragen
+über HTTPS an `https://localhost:7001` weiter.
 
-| Gateway | Identity-Ziel |
+| Methode und Pfad | Zugriff |
 | --- | --- |
-| `http://localhost:5000/api/v1/auth/register` | `http://localhost:5001/api/v1/auth/register` |
-| `http://localhost:5000/api/v1/auth/login` | `http://localhost:5001/api/v1/auth/login` |
+| `POST /api/v1/auth/register` | Öffentlich |
+| `POST /api/v1/auth/login` | Öffentlich |
+| `GET /api/v1/kyc/me` | Bearer-Access-Token für `identity-api` mit Scope `kyc.read` |
 
-In Visual Studio das Profil `Backend` starten oder Identity und Gateway getrennt
-starten. `Gateway.http` enthält lokale Anfragen für Health sowie die Validierung
-von Registrierung und Login. Die bestehenden Anfragen in `Identity.http` können
-ebenfalls mit Port `5000` über das Gateway getestet werden. Identity benötigt seine konfigurierte
-Datenbankverbindung; Gateway und Identity laufen als getrennte Prozesse.
+Für KYC fragt das Gateway mit dem konfigurierten Client-Secret den
+Introspection-Endpunkt von Identity ab. Die Policy `KycRead` prüft den Scope.
+Bei Erfolg erhält Identity das ursprüngliche Bearer-Token und ermittelt den
+aktuellen Status des angemeldeten Benutzers. Ein fehlendes oder ungültiges Token
+ergibt HTTP 401, ein gültiges Token ohne den erforderlichen Scope HTTP 403.
+`Gateway.http` enthält passende Anfragen. Für den erfolgreichen Aufruf
+`KycAccessToken` in der privaten HTTP-Client-Umgebung setzen.
 
-Die Routendefinitionen stehen in der `appsettings.json` des Gateways. Das lokale
-Ziel `http://localhost:5001/` steht in `appsettings.Development.json` und gilt
-für das Entwicklungsprofil. Andere Umgebungen müssen ihr eigenes Identity-Ziel
-konfigurieren, zum Beispiel über die Umgebungsvariable
-`ReverseProxy__Clusters__identity__Destinations__identity-api__Address`.
-
-Nur diese beiden Routen sind im Gateway eingerichtet. Eine Anmeldung liefert
-derzeit noch keinen JWT; Token-Prüfung, geschützte Routen und TLS sind noch nicht
-implementiert. Die HTTP-Adressen sind für die lokale Entwicklung vorgesehen.
+Für andere Umgebungen im Gateway `OpenIddict__Issuer` auf die HTTPS-Issuer-URL
+von Identity und `ReverseProxy__Clusters__identity__Destinations__identity-api__Address`
+auf das erreichbare HTTPS-Ziel setzen. Der Gateway-Prozess muss den
+TLS-Zertifikaten dieser Adressen vertrauen. Das gemeinsame Secret wird wie
+im Abschnitt „Gateway für Token-Introspection registrieren“ eingerichtet.
 
 ## OpenIddict Discovery
 
@@ -240,8 +238,8 @@ verwendet; das Cookie wird deshalb nicht gleitend verlängert.
 Die Demo hält State und PKCE-Verifier für maximal zehn Minuten in einem durch
 ASP.NET Core Data Protection geschützten HttpOnly-Cookie. Eine vorhandene
 Demo-Clientregistrierung erhält beim Start die Berechtigung für den Token-Endpunkt.
-Die Demo ruft anschließend mit dem Access-Token den eigenen KYC-Status ab und
-zeigt ihn an. Die Token-Prüfung am Gateway folgt als nächster Schritt.
+Die Demo ruft mit dem Access-Token den eigenen KYC-Status direkt bei Identity ab
+und zeigt ihn an.
 
 ## Geschützter KYC-Endpunkt
 
