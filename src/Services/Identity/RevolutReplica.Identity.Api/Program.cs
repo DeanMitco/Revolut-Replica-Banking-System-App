@@ -4,6 +4,7 @@ using RevolutReplica.Identity.Api.Infrastructure;
 using RevolutReplica.Identity.Api.Domain;
 using RevolutReplica.Identity.Api.Development;
 using OpenIddict.Abstractions;
+using OpenIddict.Server;
 using RevolutReplica.Identity.Api.Endpoints.Kyc;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
@@ -80,10 +81,6 @@ builder.Services.AddOpenIddict()
     .AddServer(options => {
         options.SetAuthorizationEndpointUris("/connect/authorize").AllowAuthorizationCodeFlow();
         options.SetTokenEndpointUris("/connect/token");
-        if (!string.IsNullOrWhiteSpace(builder.Configuration[GatewayIntrospectionClient.SecretKey]))
-        {
-            options.SetIntrospectionEndpointUris("/connect/introspect");
-        }
         options.RequireProofKeyForCodeExchange();
         options.Configure(server => server.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain));
         options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
@@ -114,6 +111,14 @@ builder.Services.AddOpenIddict()
         options.AddAudiences(KycController.Audience);
         options.EnableTokenEntryValidation();
     });
+
+builder.Services.AddOptions<OpenIddictServerOptions>().Configure<IConfiguration>((options, configuration) =>
+{
+    if (!string.IsNullOrWhiteSpace(configuration[GatewayIntrospectionClient.SecretKey]))
+    {
+        options.IntrospectionEndpointUris.Add(new Uri("/connect/introspect", UriKind.Relative));
+    }
+});
 
 var app = builder.Build();
 
