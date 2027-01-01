@@ -12,7 +12,8 @@ namespace RevolutReplica.Identity.IntegrationTests
             {
                Dictionary<string, string?> testSettings = new Dictionary<string, string?>
                 {
-                    { "ConnectionStrings:identity_vault", IdentityTestDatabase.ConnectionString }
+                    { "ConnectionStrings:identity_vault", IdentityTestDatabase.ConnectionString },
+                    { "OpenIddict:GatewayClientSecret", null }
                 };
 
                 configuration.AddInMemoryCollection(testSettings);

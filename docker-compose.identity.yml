@@ -24,12 +24,16 @@ services:
       ASPNETCORE_Kestrel__Certificates__Default__Password: "${IDENTITY_CERTIFICATE_PASSWORD:?Set IDENTITY_CERTIFICATE_PASSWORD}"
       ConnectionStrings__identity_vault: "Server=sqlserver;Database=RevolutReplica.Identity;User ID=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD};TrustServerCertificate=True"
       OpenIddict__Issuer: https://localhost:7001/
+      SecretsDirectory: /run/secrets
       OpenIddict__SigningCertificatePath: /certificates/localhost.pfx
       OpenIddict__EncryptionCertificatePath: /certificates/localhost.pfx
       OpenIddict__CertificatePassword: "${IDENTITY_CERTIFICATE_PASSWORD:?Set IDENTITY_CERTIFICATE_PASSWORD}"
       DataProtection__KeyPath: /app/keys
     ports:
       - "127.0.0.1:7001:8443"
+    secrets:
+      - source: gateway-introspection
+        target: OpenIddict__GatewayClientSecret
     volumes:
       - ./.local/identity:/certificates:ro
       - identity-keys:/app/keys
@@ -46,3 +50,7 @@ services:
 
 volumes:
   identity-keys:
+
+secrets:
+  gateway-introspection:
+    environment: IDENTITY_GATEWAY_CLIENT_SECRET

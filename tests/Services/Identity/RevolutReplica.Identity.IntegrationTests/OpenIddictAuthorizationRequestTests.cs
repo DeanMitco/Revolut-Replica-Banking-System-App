@@ -457,6 +457,71 @@ public class OpenIddictAuthorizationRequestTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GatewayCanIntrospectKycTokenAndRotateItsSecretOnRestart()
+    {
+        await using var test = new IdentityTestSession();
+        var email = test.NewEmail();
+        var user = await test.CreateUserAsync(email, TestPassword);
+        var parameters = RequestParameters(clientId, RedirectUri);
+        parameters["scope"] = "openid kyc.read";
+        using var exchange = await ExchangeAsync(await AllowAsync(await SignInForAuthorizationAsync(email, parameters)));
+        exchange.EnsureSuccessStatusCode();
+        var tokens = await exchange.Content.ReadFromJsonAsync<JsonElement>();
+        var token = tokens.GetProperty("access_token").GetString()!;
+        var firstSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var nextSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+        WebApplicationFactory<Program> StartWithSecret(string secret) => factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["OpenIddict:GatewayClientSecret"] = secret })));
+
+        var options = new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost:7001") };
+        try
+        {
+            await using (var firstHost = StartWithSecret(firstSecret))
+            using (var firstClient = firstHost.CreateClient(options))
+            {
+                var discovery = await firstClient.GetFromJsonAsync<JsonElement>("/.well-known/openid-configuration");
+                Assert.Equal("https://localhost:7001/connect/introspect", discovery.GetProperty("introspection_endpoint").GetString());
+                using var result = await IntrospectAsync(firstClient, firstSecret, token);
+                result.EnsureSuccessStatusCode();
+                var claims = await result.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.True(claims.GetProperty("active").GetBoolean());
+                Assert.Equal(user.Id, claims.GetProperty("sub").GetString());
+                Assert.Contains("kyc.read", claims.GetProperty("scope").GetString()!.Split(' '));
+            }
+
+            await using var nextHost = StartWithSecret(nextSecret);
+            using var nextClient = nextHost.CreateClient(options);
+            using var denied = await IntrospectAsync(nextClient, firstSecret, token);
+            Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+            using var valid = await IntrospectAsync(nextClient, nextSecret, token);
+            valid.EnsureSuccessStatusCode();
+            Assert.True((await valid.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("active").GetBoolean());
+            using var unknown = await IntrospectAsync(nextClient, nextSecret, "unknown-token");
+            unknown.EnsureSuccessStatusCode();
+            Assert.False((await unknown.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("active").GetBoolean());
+        }
+        finally
+        {
+            var gateway = await applications.FindByClientIdAsync(KycController.Audience);
+            if (gateway is not null)
+            {
+                await applications.DeleteAsync(gateway);
+            }
+        }
+    }
+
+    private static async Task<HttpResponseMessage> IntrospectAsync(HttpClient client, string secret, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/connect/introspect");
+        var credentials = KycController.Audience + ":" + WebUtility.UrlEncode(secret);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(credentials)));
+        request.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token });
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
     public async Task KycReturnsOnlyTokenOwnersCurrentStatus()
     {
         await using var test = new IdentityTestSession();

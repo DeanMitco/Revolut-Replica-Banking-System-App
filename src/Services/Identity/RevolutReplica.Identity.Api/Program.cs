@@ -23,6 +23,10 @@ if (args.Contains("--healthcheck"))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration["SecretsDirectory"] is { Length: > 0 } secretsDirectory)
+{
+    builder.Configuration.AddKeyPerFile(secretsDirectory);
+}
 
 if (builder.Configuration.GetValue<bool>("migrate"))
 {
@@ -76,6 +80,10 @@ builder.Services.AddOpenIddict()
     .AddServer(options => {
         options.SetAuthorizationEndpointUris("/connect/authorize").AllowAuthorizationCodeFlow();
         options.SetTokenEndpointUris("/connect/token");
+        if (!string.IsNullOrWhiteSpace(builder.Configuration[GatewayIntrospectionClient.SecretKey]))
+        {
+            options.SetIntrospectionEndpointUris("/connect/introspect");
+        }
         options.RequireProofKeyForCodeExchange();
         options.Configure(server => server.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain));
         options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
@@ -108,6 +116,12 @@ builder.Services.AddOpenIddict()
     });
 
 var app = builder.Build();
+
+var gatewaySecret = app.Configuration[GatewayIntrospectionClient.SecretKey];
+if (!string.IsNullOrWhiteSpace(gatewaySecret))
+{
+    await GatewayIntrospectionClient.EnsureRegisteredAsync(app.Services, gatewaySecret);
+}
 
 app.UseAuthentication();
 app.UseAuthorization();

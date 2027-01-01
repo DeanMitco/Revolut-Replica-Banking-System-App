@@ -255,10 +255,27 @@ Ein fehlendes oder ungültiges Token führt zu HTTP 401. Fehlender Scope und
 gesperrte Konten führen zu HTTP 403. Der Endpunkt akzeptiert ausschließlich
 Bearer-Tokens. Eine Anmeldung per Browser-Cookie genügt für den API-Zugriff nicht.
 
+## Gateway für Token-Introspection registrieren
+
+Das HTTPS-Profil von Identity veröffentlicht `POST /connect/introspect`, sobald
+`OpenIddict:GatewayClientSecret` gesetzt ist. Beim Start registriert Identity
+den vertraulichen Client `identity-api` mit der Berechtigung für Introspection.
+Die Client-ID entspricht der Audience der KYC-Access-Tokens. Ein neues Secret
+wird beim nächsten Start für denselben Datenbankeintrag übernommen.
+
+Für Visual Studio unter **Benutzergeheimnisse verwalten** in den Projekten
+`RevolutReplica.Identity.Api` und `RevolutReplica.Gateway` denselben zufällig
+generierten Wert unter `OpenIddict:GatewayClientSecret` hinterlegen. Bei einem
+Wechsel beide Dienste auf denselben neuen Wert umstellen und neu starten.
+Für Compose das Secret der jeweiligen Umgebung als `IDENTITY_GATEWAY_CLIENT_SECRET`
+bereitstellen. Compose bindet den Wert als Datei unter
+`/run/secrets/OpenIddict__GatewayClientSecret` in den Identity-Container ein.
+
 ## Identity lokal mit Docker starten
 
 Voraussetzung ist eine laufende Docker-Engine mit Linux-Containern. Die vorhandene
-`.env` um `IDENTITY_CERTIFICATE_PASSWORD` mit einem eigenen Passwort ergänzen.
+`.env` um `IDENTITY_CERTIFICATE_PASSWORD` für das Zertifikat und
+`IDENTITY_GATEWAY_CLIENT_SECRET` für den Gateway-Client ergänzen.
 Anschließend das HTTPS-Entwicklungszertifikat in das ignorierte lokale Verzeichnis
 exportieren; für den Platzhalter dasselbe Passwort wie in `.env` einsetzen:
 
